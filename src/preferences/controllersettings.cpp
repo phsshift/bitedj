@@ -407,16 +407,9 @@ void ControllerSettings::refreshRows(bool activateHiddenMappings) {
             mappings.append(pSystemEnum->getMappingsByExtension(
                     QLatin1String(MIDI_MAPPING_EXTENSION)));
         }
-        // Hide devices that can never be enabled — no candidate mapping
-        // exists for them. Catches ALSA loopback ports like "MIDI Through
-        // Port-0" (no mapping has that name in any spelling) as well as
-        // any genuinely unrecognized hardware the user couldn't usefully
-        // enable from this picker anyway.
+        // Keep unmapped hardware visible so it can be set up in the editor.
         const int bestIndex = findBestMapping(pController, mappings);
         const int currentIndex = findInitialMappingIndex(pController, mappings);
-        if (bestIndex < 0 && currentIndex < 0) {
-            continue;
-        }
         // <hidden>true</hidden> in the mapping's <info> block: skip the
         // picker row entirely and silently apply the mapping if it isn't
         // already loaded. Intended for virtual/internal devices that the
@@ -517,6 +510,9 @@ QString ControllerSettings::formatRowLabel(int index) const {
     // between a toggle and the Apply/Cancel that resolves it.
     const int staged = m_pendingMappingIndex.at(index);
     if (staged < 0) {
+        if (findBestMapping(m_controllers.at(index), m_perControllerMappings.at(index)) < 0) {
+            return tr("%1 — No mapping").arg(name);
+        }
         return tr("%1 — Disabled").arg(name);
     }
     return tr("%1 — %2").arg(name,
@@ -543,7 +539,7 @@ void ControllerSettings::toggleRow(int index) {
         if (bestIndex < 0) {
             if (auto* pNotifications = Notifications::tryInstance()) {
                 pNotifications->publish(
-                        tr("No mapping found for %1")
+                        tr("Use MIDI Editor to map %1")
                                 .arg(m_controllers.at(index)->getName()),
                         Notifications::Severity::Warning);
             }
