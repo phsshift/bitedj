@@ -199,11 +199,29 @@ void DlgPrefController::showLearningWizard() {
     }
     slotApply();
 
+    if (m_pMapping && m_pMapping->isDirty()) {
+        return;
+    }
+
     if (!m_pMapping) {
         m_pMapping = std::make_shared<LegacyMidiControllerMapping>();
         emit applyMapping(m_pController, m_pMapping, true);
         // shortcut for creating and assigning required I/O table models
         showMapping(m_pMapping);
+    } else if (!m_pController->isOpen()) {
+        emit applyMapping(m_pController, m_pMapping, true);
+    }
+
+    if (!m_pController->isOpen()) {
+        if (m_pMapping->filePath().isEmpty()) {
+            m_pMapping.reset();
+            emit applyMapping(m_pController, nullptr, false);
+            showMapping(nullptr);
+        }
+        QMessageBox::warning(this,
+                tr("MIDI Learn"),
+                tr("Could not open the controller. Check the connection and rescan devices."));
+        return;
     }
 
     // Note that DlgControllerLearning is set to delete itself on close using
@@ -731,7 +749,7 @@ bool DlgPrefController::saveMapping() {
                 "Overwrite or save with a new name?");
         QString overwriteCheckLabel = tr("Always overwrite during this session");
 
-        QMessageBox overwriteMsgBox;
+        QMessageBox overwriteMsgBox(this);
         overwriteMsgBox.setIcon(QMessageBox::Question);
         overwriteMsgBox.setWindowTitle(overwriteTitle);
         overwriteMsgBox.setText(overwriteLabel.arg(mappingName));
