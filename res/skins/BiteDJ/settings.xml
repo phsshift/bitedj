@@ -599,19 +599,38 @@
                     <Size>260f,56f</Size>
                     <Children>
 
-                      <PushButton>
-                        <ObjectName>SettingsActionButton</ObjectName>
-                        <Size>0me,56f</Size>
-                        <NumberStates>1</NumberStates>
-                        <State>
-                          <Number>0</Number>
-                          <Text>Rescan</Text>
-                        </State>
-                        <Connection>
-                          <ConfigKey>[Controllers],rescan</ConfigKey>
-                          <EmitOnDownPress>true</EmitOnDownPress>
-                        </Connection>
-                      </PushButton>
+                      <WidgetGroup>
+                        <Layout>horizontal</Layout>
+                        <SizePolicy>me,me</SizePolicy>
+                        <Children>
+                          <PushButton>
+                            <ObjectName>SettingsActionButton</ObjectName>
+                            <Size>0me,56f</Size>
+                            <NumberStates>1</NumberStates>
+                            <State>
+                              <Number>0</Number>
+                              <Text>Rescan</Text>
+                            </State>
+                            <Connection>
+                              <ConfigKey>[Controllers],rescan</ConfigKey>
+                              <EmitOnDownPress>true</EmitOnDownPress>
+                            </Connection>
+                          </PushButton>
+                          <PushButton>
+                            <ObjectName>SettingsActionButton</ObjectName>
+                            <Size>0me,56f</Size>
+                            <NumberStates>1</NumberStates>
+                            <State>
+                              <Number>0</Number>
+                              <Text>MIDI Editor</Text>
+                            </State>
+                            <Connection>
+                              <ConfigKey>[Controllers],open_editor</ConfigKey>
+                              <EmitOnDownPress>true</EmitOnDownPress>
+                            </Connection>
+                          </PushButton>
+                        </Children>
+                      </WidgetGroup>
 
                       <WidgetGroup>
                         <Layout>horizontal</Layout>

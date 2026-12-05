@@ -30,8 +30,7 @@ class LegacyControllerMapping;
 //    disable it, tap a disabled row to enable it with the best-matching
 //    mapping for that device (Controller::matchMapping first, then a
 //    case-insensitive name-substring heuristic — see findBestMapping).
-//    Cycling through every available preset, script editing, per-mapping
-//    settings, and learning wizards are not exposed.
+//    The MIDI Editor opens the full controller preferences for mapping and learning.
 class ControllerSettings : public QObject {
     Q_OBJECT
   public:
@@ -99,7 +98,7 @@ class ControllerSettings : public QObject {
     void onInitialNavWatchdog();
 
   private:
-    void refreshRows();
+    void refreshRows(bool activateHiddenMappings = true);
     // Recomputes [Controllers],dirty: 1 while any row's staged mapping index
     // differs from its applied one. The skin keys the Apply/Cancel vs Rescan
     // button swap off this CO.

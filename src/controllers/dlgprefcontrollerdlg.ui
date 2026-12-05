@@ -161,7 +161,7 @@
           <string notr="true"/>
          </property>
          <property name="text">
-          <string>Learning Wizard (MIDI Only)</string>
+          <string>MIDI Learn</string>
          </property>
          <property name="checkable">
           <bool>false</bool>

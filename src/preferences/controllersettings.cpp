@@ -318,10 +318,10 @@ void ControllerSettings::navigateToDevicesIfUnconfigured() {
 }
 
 void ControllerSettings::onMappingApplied(bool /*applied*/) {
-    // mappingApplied fires for every applyMapping caller (including stock
-    // DlgPrefController). Ignore unless we have a pending operation we
-    // initiated.
     if (!m_pendingApply.has_value()) {
+        if (m_pendingMappingIndex == m_currentMappingIndex) {
+            refreshRows(false);
+        }
         return;
     }
     m_applyWatchdog.stop();
@@ -364,7 +364,7 @@ void ControllerSettings::onMappingApplied(bool /*applied*/) {
     updateDirty();
 }
 
-void ControllerSettings::refreshRows() {
+void ControllerSettings::refreshRows(bool activateHiddenMappings) {
     m_controllers.clear();
     m_perControllerMappings.clear();
     m_currentMappingIndex.clear();
@@ -413,21 +413,22 @@ void ControllerSettings::refreshRows() {
         // any genuinely unrecognized hardware the user couldn't usefully
         // enable from this picker anyway.
         const int bestIndex = findBestMapping(pController, mappings);
-        if (bestIndex < 0) {
+        const int currentIndex = findInitialMappingIndex(pController, mappings);
+        if (bestIndex < 0 && currentIndex < 0) {
             continue;
         }
         // <hidden>true</hidden> in the mapping's <info> block: skip the
         // picker row entirely and silently apply the mapping if it isn't
         // already loaded. Intended for virtual/internal devices that the
         // user has no useful toggle for.
-        if (mappings.at(bestIndex).isHidden()) {
-            if (findInitialMappingIndex(pController, mappings) != bestIndex) {
+        if (bestIndex >= 0 && mappings.at(bestIndex).isHidden()) {
+            if (activateHiddenMappings && currentIndex != bestIndex) {
                 autoApplyHiddenMapping(pController, mappings.at(bestIndex));
             }
             continue;
         }
         m_controllers.append(pController);
-        m_currentMappingIndex.append(findInitialMappingIndex(pController, mappings));
+        m_currentMappingIndex.append(pController->isOpen() ? currentIndex : -1);
         m_perControllerMappings.append(std::move(mappings));
     }
 

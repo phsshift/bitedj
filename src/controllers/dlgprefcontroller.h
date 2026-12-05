@@ -85,7 +85,7 @@ class DlgPrefController : public DlgPreferencePage {
     QString mappingSupportLinks(const std::shared_ptr<LegacyControllerMapping> pMapping) const;
     QString mappingFileLinks(const std::shared_ptr<LegacyControllerMapping> pMapping) const;
     QString mappingFilePathFromIndex(int index) const;
-    QString askForMappingName(const QString& prefilledName = QString()) const;
+    QString askForMappingName(const QString& prefilledName = QString());
     void applyMappingChanges();
     bool saveMapping();
     void initTableView(QTableView* pTable);

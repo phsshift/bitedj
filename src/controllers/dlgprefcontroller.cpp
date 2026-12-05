@@ -249,10 +249,10 @@ void DlgPrefController::slotStopLearning() {
     if (m_pMapping->filePath().isEmpty()) {
         // This mapping was created when the learning wizard was started
         if (m_pMapping->isDirty()) {
-            QString mappingName = askForMappingName();
+            QString mappingName = askForMappingName(m_pController->getName());
             QString mappingPath = mappingNameToPath(m_pUserDir, mappingName);
             m_pMapping->setName(mappingName);
-            if (m_pMapping->saveMapping(mappingPath)) {
+            if (!mappingName.isEmpty() && m_pMapping->saveMapping(mappingPath)) {
                 qDebug() << "Mapping saved as" << mappingPath;
                 m_pMapping->setFilePath(mappingPath);
                 m_pMapping->setDirty(false);
@@ -796,7 +796,7 @@ bool DlgPrefController::saveMapping() {
     return true;
 }
 
-QString DlgPrefController::askForMappingName(const QString& prefilledName) const {
+QString DlgPrefController::askForMappingName(const QString& prefilledName) {
     QString saveMappingTitle = tr("Save user mapping");
     QString saveMappingLabel = tr("Enter the name for saving the mapping to the user folder.");
     QString savingFailedTitle = tr("Saving mapping failed");
@@ -814,7 +814,8 @@ QString DlgPrefController::askForMappingName(const QString& prefilledName) const
     while (!validMappingName) {
         QString userDir = m_pUserDir;
         bool ok = false;
-        mappingName = QInputDialog::getText(nullptr,
+        // BiteDJ only allows dialogs owned by Preferences.
+        mappingName = QInputDialog::getText(this,
                 saveMappingTitle,
                 saveMappingLabel,
                 QLineEdit::Normal,
@@ -827,7 +828,7 @@ QString DlgPrefController::askForMappingName(const QString& prefilledName) const
             return QString();
         }
         if (mappingName.isEmpty()) {
-            QMessageBox::warning(nullptr,
+            QMessageBox::warning(this,
                     savingFailedTitle,
                     invalidNameLabel);
             continue;
@@ -835,7 +836,7 @@ QString DlgPrefController::askForMappingName(const QString& prefilledName) const
         // While / is allowed for the display name we can't use it for the file name.
         QString newFilePath = mappingNameToPath(userDir, mappingName);
         if (QFile::exists(newFilePath)) {
-            QMessageBox::warning(nullptr,
+            QMessageBox::warning(this,
                     savingFailedTitle,
                     fileExistsLabel);
             continue;

@@ -119,8 +119,8 @@ DlgPreferences::DlgPreferences(
             new QTreeWidgetItem(contentsTreeWidget, QTreeWidgetItem::Type);
     m_pControllersDlg = new DlgPrefControllers(
             this, m_pConfig, pControllerManager, pControllerRootItem);
-    addPageWidget(PreferencesPage(m_pControllersDlg,
-                          pControllerRootItem),
+    m_controllersPage = PreferencesPage(m_pControllersDlg, pControllerRootItem);
+    addPageWidget(m_controllersPage,
             tr("Controllers"),
             "ic_preferences_controllers.svg");
 
@@ -304,6 +304,11 @@ void DlgPreferences::changePage(QTreeWidgetItem* pCurrent, QTreeWidgetItem* pPre
 void DlgPreferences::showSoundHardwarePage() {
     switchToPage(m_soundPage.pTreeItem->text(0), m_soundPage.pDlg);
     contentsTreeWidget->setCurrentItem(m_soundPage.pTreeItem);
+}
+
+void DlgPreferences::showControllersPage() {
+    contentsTreeWidget->setCurrentItem(m_controllersPage.pTreeItem);
+    expandTreeItem(m_controllersPage.pTreeItem);
 }
 
 bool DlgPreferences::eventFilter(QObject* o, QEvent* e) {

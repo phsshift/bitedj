@@ -64,6 +64,7 @@ class DlgPreferences : public QDialog, public Ui::DlgPreferencesDlg {
   public slots:
     void changePage(QTreeWidgetItem* pCurrent, QTreeWidgetItem* pPrevious);
     void showSoundHardwarePage();
+    void showControllersPage();
     void slotButtonPressed(QAbstractButton* pButton);
   signals:
     void closeDlg();
@@ -99,6 +100,7 @@ class DlgPreferences : public QDialog, public Ui::DlgPreferencesDlg {
     QStringList m_geometry;
     UserSettingsPointer m_pConfig;
     PreferencesPage m_soundPage;
+    PreferencesPage m_controllersPage;
     DlgPrefControllers* m_pControllersDlg;
 
     QSize m_pageSizeHint;

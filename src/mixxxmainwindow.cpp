@@ -40,6 +40,7 @@
 #include "broadcast/broadcastmanager.h"
 #endif
 #include "control/controlindicatortimer.h"
+#include "control/controlobject.h"
 #include "library/library.h"
 #include "library/library_prefs.h"
 #ifdef __ENGINEPRIME__
@@ -395,6 +396,14 @@ void MixxxMainWindow::initialize() {
             m_pCoreServices->getLibrary());
     m_pPrefDlg->setWindowIcon(QIcon(MIXXX_ICON_PATH));
     m_pPrefDlg->setHidden(true);
+    m_pOpenMidiEditor = std::make_unique<ControlObject>(
+            ConfigKey(QStringLiteral("[Controllers]"), QStringLiteral("open_editor")));
+    connect(m_pOpenMidiEditor.get(), &ControlObject::valueChanged, this, [this](double value) {
+        if (value > 0) {
+            m_pPrefDlg->showControllersPage();
+            slotOptionsPreferences();
+        }
+    });
     connect(m_pPrefDlg,
             &DlgPreferences::tooltipModeChanged,
             this,
@@ -660,6 +669,7 @@ MixxxMainWindow::~MixxxMainWindow() {
 #endif
 
     qDebug() << t.elapsed(false).debugMillisWithUnit() << "deleting DlgPreferences";
+    m_pOpenMidiEditor.reset();
     delete m_pPrefDlg;
 
     m_pCoreServices->getControlIndicatorTimer()->setLegacyVsyncEnabled(false);
