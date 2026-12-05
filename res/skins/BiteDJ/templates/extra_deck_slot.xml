@@ -1,0 +1,18 @@
+<Template>
+  <WidgetGroup>
+    <Layout>vertical</Layout>
+    <SizePolicy>e,e</SizePolicy>
+    <Children>
+      <TrackProperty>
+        <ObjectName>DeckTitle</ObjectName>
+        <Group>[Channel<Variable name="channel"/>]</Group>
+        <Property>title</Property>
+        <Size>0me,28f</Size>
+        <Elide>right</Elide>
+        <DisableActions>true</DisableActions>
+      </TrackProperty>
+      <Template src="skin:waveform.xml"/>
+      <Template src="skin:templates/touch_transport.xml"/>
+    </Children>
+  </WidgetGroup>
+</Template>

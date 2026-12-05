@@ -64,6 +64,25 @@ class EngineMixer : public QObject, public AudioSource {
     void onInputConnected(const AudioInput& input);
     void onInputDisconnected(const AudioInput& input);
 
+    // Set by SoundManager while device callbacks are stopped.
+    void setExternalMixing(bool external) {
+        m_externalMixing = external;
+    }
+    void setExtraDecksEnabled(bool deck3, bool deck4) {
+        m_enabledExtraDecks.store((deck3 ? 1u : 0u) | (deck4 ? 2u : 0u),
+                std::memory_order_relaxed);
+    }
+    bool isDeckEnabled(int deckNumber) const {
+        if (deckNumber != 3 && deckNumber != 4) {
+            return true;
+        }
+        const unsigned int mask = 1u << (deckNumber - 3);
+        return (m_enabledExtraDecks.load(std::memory_order_relaxed) & mask) != 0;
+    }
+    bool isExternalMixing() const {
+        return m_externalMixing;
+    }
+
     void process(const int iBufferSize);
 
     // Add an EngineChannel to the mixing engine. This is not thread safe --
@@ -113,6 +132,7 @@ class EngineMixer : public QObject, public AudioSource {
                   m_index(index) {
         }
         ChannelHandle m_handle;
+        int m_deckNumber = 0;
         EngineChannel* m_pChannel;
         mixxx::SampleBuffer m_pBuffer;
         ControlObject* m_pVolumeControl;
@@ -343,4 +363,6 @@ class EngineMixer : public QObject, public AudioSource {
 
     volatile bool m_bBusOutputConnected[3];
     bool m_bExternalRecordBroadcastInputConnected;
+    bool m_externalMixing = false;
+    std::atomic<unsigned int> m_enabledExtraDecks{3};
 };

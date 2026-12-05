@@ -438,9 +438,33 @@ SoundDeviceStatus SoundManager::setupDevices() {
 
     m_audioLatencyOverloadCount.set(0);
 
-    // load with all configured devices.
-    // all found devices are removed below
-    QSet<SoundDeviceId> devicesNotFound = m_config.getDevices();
+    const auto mixingMode = m_config.getMixingMode();
+    const auto deckLayout = m_config.getDeckLayout();
+    const auto activeOutputs = m_config.getActiveOutputs();
+    const auto extraDeckEnabled = [&](int slot) {
+        if (deckLayout.hasAudioForExtraSlot(slot)) {
+            return true;
+        }
+        // Older files could assign direct deck outputs before the skin had
+        // a layout selector. Keep those routes audible until the user applies
+        // a mixing mode in the Audio menu.
+        return mixingMode == SoundManagerConfig::MixingMode::Legacy &&
+                std::any_of(activeOutputs.cbegin(), activeOutputs.cend(),
+                        [slot](const AudioOutput& output) {
+                            return output.getType() == AudioPathType::Deck &&
+                                    output.getIndex() == slot + 2;
+                        });
+    };
+    m_pEngineMixer->setExternalMixing(mixingMode == SoundManagerConfig::MixingMode::External);
+    m_pEngineMixer->setExtraDecksEnabled(extraDeckEnabled(0), extraDeckEnabled(1));
+    const auto configuredInputs = m_config.getInputs();
+    QSet<SoundDeviceId> devicesNotFound;
+    for (auto it = activeOutputs.cbegin(); it != activeOutputs.cend(); ++it) {
+        devicesNotFound.insert(it.key());
+    }
+    for (auto it = configuredInputs.cbegin(); it != configuredInputs.cend(); ++it) {
+        devicesNotFound.insert(it.key());
+    }
 
     // pair is isInput, isOutput
     QVector<DeviceMode> toOpen;
@@ -451,7 +475,7 @@ SoundDeviceStatus SoundManager::setupDevices() {
         pDevice->clearInputs();
         pDevice->clearOutputs();
         m_pErrorDevice = pDevice;
-        const auto inputs = m_config.getInputs().values(pDevice->getDeviceId());
+        const auto inputs = configuredInputs.values(pDevice->getDeviceId());
         for (const auto& in : inputs) {
             mode.isInput = true;
             // TODO(bkgood) look into allocating this with the frames per
@@ -475,7 +499,7 @@ SoundDeviceStatus SoundManager::setupDevices() {
             }
         }
         QList<AudioOutput> outputs =
-                m_config.getOutputs().values(pDevice->getDeviceId());
+                activeOutputs.values(pDevice->getDeviceId());
 
         // Statically connect the Network Device to the Sidechain
         if (pDevice->getDeviceId().name == kNetworkDeviceInternalName) {

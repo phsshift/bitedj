@@ -1,0 +1,22 @@
+<Template>
+  <PushButton>
+    <ObjectName>ExtraDeckLoad</ObjectName>
+    <Size>105me,66f</Size>
+    <NumberStates>1</NumberStates>
+    <State><Number>0</Number><Text>Load <Variable name="Slot"/></Text></State>
+    <LeftClickIsPushButton>true</LeftClickIsPushButton>
+    <Connection>
+      <ConfigKey>[Channel<Variable name="Slot"/>],LoadSelectedTrack</ConfigKey>
+      <EmitOnDownPress>true</EmitOnDownPress>
+    </Connection>
+    <Connection>
+      <ConfigKey>[AudioDevices],four_decks_active</ConfigKey>
+      <BindProperty>visible</BindProperty>
+    </Connection>
+    <Connection>
+      <ConfigKey>[AudioDevices],deck<Variable name="Slot"/>_mode_active</ConfigKey>
+      <BindProperty>enabled</BindProperty>
+      <Transform><IsEqual>2</IsEqual><Not/></Transform>
+    </Connection>
+  </PushButton>
+</Template>

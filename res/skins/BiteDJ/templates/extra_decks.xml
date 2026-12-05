@@ -1,0 +1,85 @@
+<Template>
+  <WidgetGroup>
+    <ObjectName>ExtraDecks</ObjectName>
+    <Layout>vertical</Layout>
+    <SizePolicy>e,e</SizePolicy>
+    <Children>
+      <Label>
+        <Text>Enable 4 Decks in Settings → Audio to use slots 3–4.</Text>
+        <Alignment>center</Alignment>
+        <Size>0me,48f</Size>
+        <Connection>
+          <ConfigKey>[AudioDevices],four_decks_active</ConfigKey>
+          <BindProperty>visible</BindProperty>
+          <Transform><Not/></Transform>
+        </Connection>
+      </Label>
+      <WidgetGroup>
+        <Layout>horizontal</Layout>
+        <SizePolicy>e,e</SizePolicy>
+        <Connection>
+          <ConfigKey>[AudioDevices],four_decks_active</ConfigKey>
+          <BindProperty>visible</BindProperty>
+        </Connection>
+        <Children>
+          <WidgetStack currentpage="[AudioDevices],deck3_mode_active">
+            <SizePolicy>e,e</SizePolicy>
+            <Children>
+              <Template src="skin:templates/extra_deck_slot.xml">
+                <SetVariable name="channel">3</SetVariable>
+              </Template>
+              <Template src="skin:templates/extra_sampler_slot.xml">
+                <SetVariable name="channel">3</SetVariable>
+              </Template>
+              <WidgetGroup>
+                <Layout>vertical</Layout>
+                <SizePolicy>e,e</SizePolicy>
+                <Children>
+                  <Label>
+                    <ObjectName>SettingsHeader</ObjectName>
+                    <Text>VST 3</Text>
+                    <Size>0me,32f</Size>
+                    <Alignment>center</Alignment>
+                  </Label>
+                  <Label>
+                    <Text>VST hosting unavailable</Text>
+                    <Size>0me,32f</Size>
+                    <Alignment>center</Alignment>
+                  </Label>
+                </Children>
+              </WidgetGroup>
+            </Children>
+          </WidgetStack>
+          <WidgetStack currentpage="[AudioDevices],deck4_mode_active">
+            <SizePolicy>e,e</SizePolicy>
+            <Children>
+              <Template src="skin:templates/extra_deck_slot.xml">
+                <SetVariable name="channel">4</SetVariable>
+              </Template>
+              <Template src="skin:templates/extra_sampler_slot.xml">
+                <SetVariable name="channel">4</SetVariable>
+              </Template>
+              <WidgetGroup>
+                <Layout>vertical</Layout>
+                <SizePolicy>e,e</SizePolicy>
+                <Children>
+                  <Label>
+                    <ObjectName>SettingsHeader</ObjectName>
+                    <Text>VST 4</Text>
+                    <Size>0me,32f</Size>
+                    <Alignment>center</Alignment>
+                  </Label>
+                  <Label>
+                    <Text>VST hosting unavailable</Text>
+                    <Size>0me,32f</Size>
+                    <Alignment>center</Alignment>
+                  </Label>
+                </Children>
+              </WidgetGroup>
+            </Children>
+          </WidgetStack>
+        </Children>
+      </WidgetGroup>
+    </Children>
+  </WidgetGroup>
+</Template>

@@ -11,7 +11,7 @@
         <Children>
           <PushButton>
             <ObjectName>TouchLoadDeck1</ObjectName>
-            <Size>210me,66f</Size>
+            <Size>105me,66f</Size>
             <NumberStates>1</NumberStates>
             <State><Number>0</Number><Text>Load Deck 1</Text></State>
             <LeftClickIsPushButton>true</LeftClickIsPushButton>
@@ -22,7 +22,7 @@
           </PushButton>
           <PushButton>
             <ObjectName>TouchLoadDeck2</ObjectName>
-            <Size>210me,66f</Size>
+            <Size>105me,66f</Size>
             <NumberStates>1</NumberStates>
             <State><Number>0</Number><Text>Load Deck 2</Text></State>
             <LeftClickIsPushButton>true</LeftClickIsPushButton>
@@ -31,6 +31,12 @@
               <EmitOnDownPress>true</EmitOnDownPress>
             </Connection>
           </PushButton>
+          <Template src="skin:templates/extra_deck_load.xml">
+            <SetVariable name="Slot">3</SetVariable>
+          </Template>
+          <Template src="skin:templates/extra_deck_load.xml">
+            <SetVariable name="Slot">4</SetVariable>
+          </Template>
         </Children>
         <Connection>
           <ConfigKey>[Sidebar],sidebar_visible</ConfigKey>

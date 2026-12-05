@@ -4,6 +4,7 @@
 #include "effects/effectsmanager.h"
 #include "engine/effects/engineeffectsmanager.h"
 #include "engine/enginebuffer.h"
+#include "engine/enginemixer.h"
 #include "engine/enginepregain.h"
 #include "moc_enginedeck.cpp"
 #include "util/sample.h"
@@ -19,6 +20,7 @@ EngineDeck::EngineDeck(
                   /*isTalkoverChannel*/ false,
                   primaryDeck),
           m_pConfig(pConfig),
+          m_pMixingEngine(pMixingEngine),
           m_pInputConfigured(new ControlObject(ConfigKey(getGroup(), "input_configured"))),
           m_pPassing(new ControlPushButton(ConfigKey(getGroup(), "passthrough"))) {
     m_pInputConfigured->setReadOnly();
@@ -69,7 +71,7 @@ void EngineDeck::process(CSAMPLE* pOut, const int iBufferSize) {
     m_pPregain->process(pOut, iBufferSize);
 
     EngineEffectsManager* pEngineEffectsManager = m_pEffectsManager->getEngineEffectsManager();
-    if (pEngineEffectsManager != nullptr) {
+    if (pEngineEffectsManager && !m_pMixingEngine->isExternalMixing()) {
         pEngineEffectsManager->processPreFaderInPlace(m_group.handle(),
                 m_pEffectsManager->getMainHandle(),
                 pOut,

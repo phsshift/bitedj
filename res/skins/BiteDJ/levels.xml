@@ -93,7 +93,7 @@
         <ObjectName>TouchEqVisibility</ObjectName>
         <Size>0me,44f</Size>
         <NumberStates>2</NumberStates>
-        <State><Number>0</Number><Text>Hide EQ (external mixer)</Text></State>
+        <State><Number>0</Number><Text>Hide EQ</Text></State>
         <State><Number>1</Number><Text>Show EQ</Text></State>
         <Connection><ConfigKey persist="true">[Skin],hide_eq</ConfigKey></Connection>
       </PushButton>

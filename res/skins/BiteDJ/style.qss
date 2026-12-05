@@ -1115,13 +1115,10 @@ WBeatSpinBox::up-button {
   margin-bottom: 5px;
 }
 
-/* Five tabs share the bar, so at the 480px floor each cell is ~96px. The
- * margin is a percentage (not px) and the font is small enough that the
- * longest label — SETTINGS, 8 chars of monospace — still clears its cell. */
 #TabControls WPushButton {
   font-weight: bold;
-  font-size: 17px;
-  margin: 10px 3%;
+  font-size: 15px;
+  margin: 10px 3px;
   max-width: 250px;
   text-transform: uppercase;
 }
@@ -2085,3 +2082,5 @@ WBeatSpinBox::up-button {
 #TouchTransportRow WPushButton { font-size: 16px; }
 #TouchMixerColumn WLabel { font-size: 12px; }
 #TouchLoadDeck1, #TouchLoadDeck2 { font-size: 24px; }
+
+#ExtraDeckLoad { font-size: 20px; }

@@ -3,6 +3,7 @@
     <ObjectName><Variable name="ObjectName"/></ObjectName>
     <Size>0me,0me</Size>
     <NumberStates>2</NumberStates>
+    <LeftClickIsPushButton><Variable name="SelectOnly"/></LeftClickIsPushButton>
     <State>
       <Number>0</Number>
       <Text><Variable name="Text"/></Text>

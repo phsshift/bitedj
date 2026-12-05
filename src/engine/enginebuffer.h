@@ -294,6 +294,8 @@ class EngineBuffer : public EngineObject {
     int m_channelIndex;
 
     UserSettingsPointer m_pConfig;
+    EngineMixer* const m_pMixingEngine;
+    int m_deckNumber = 0;
 
     friend class CueControlTest;
     friend class HotcueControlTest;

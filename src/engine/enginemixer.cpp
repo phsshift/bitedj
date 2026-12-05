@@ -322,6 +322,24 @@ void EngineMixer::processChannels(int iBufferSize) {
             continue;
         }
 
+        // If necessary, add the channel to the list of buffers to process.
+        if (pChannel == pLeaderChannel) {
+            // If this is the sync leader, it should be processed first.
+            m_activeChannels.replace(0, pChannelInfo);
+            activeChannelsStartIndex = 0;
+        } else {
+            m_activeChannels.append(pChannelInfo);
+        }
+
+        if (!isDeckEnabled(pChannelInfo->m_deckNumber)) {
+            // Keep the player servicing track and transport updates while its
+            // slot is unavailable, with no route to the software mix.
+            m_channelMainGainCache[i] = {0, false};
+            m_channelTalkoverGainCache[i] = {0, false};
+            m_channelHeadphoneGainCache[i] = {0, false};
+            continue;
+        }
+
         if (pChannel->isTalkoverEnabled() &&
                 !pChannelInfo->m_pMuteControl->toBool()) {
             // talkover is an exclusive channel
@@ -367,15 +385,6 @@ void EngineMixer::processChannels(int iBufferSize) {
                 m_channelHeadphoneGainCache[i].m_fadeout = true;
                 m_activeHeadphoneChannels.append(pChannelInfo);
             }
-        }
-
-        // If necessary, add the channel to the list of buffers to process.
-        if (pChannel == pLeaderChannel) {
-            // If this is the sync leader, it should be processed first.
-            m_activeChannels.replace(0, pChannelInfo);
-            activeChannelsStartIndex = 0;
-        } else {
-            m_activeChannels.append(pChannelInfo);
         }
     }
 
@@ -445,6 +454,20 @@ void EngineMixer::process(const int iBufferSize) {
 
     // Prepare all channels for output
     processChannels(iBufferSize);
+
+    if (m_externalMixing) {
+        // Deck outputs read the channel buffers directly. Leave them at
+        // pre-fader level for the hardware mixer.
+        m_main.clear(iBufferSize);
+        if (!m_bExternalRecordBroadcastInputConnected) {
+            m_sidechainMix.clear(iBufferSize);
+        }
+        if (m_pEngineSideChain) {
+            m_pEngineSideChain->writeSamples(m_sidechainMix.data(), iFrames);
+        }
+        m_pWorkerScheduler->runWorkers();
+        return;
+    }
 
     // Compute headphone mix
     // Head phone left/right mix
@@ -918,7 +941,8 @@ void EngineMixer::addChannel(EngineChannel* pChannel) {
     // main mix until the DJ has beatmatched the track and deliberately brings
     // the fader up. Samplers, preview decks, microphones and aux inputs keep
     // their conventional full-volume default.
-    const double defaultVolume = PlayerManager::isDeckGroup(group) ? 0.0 : 1.0;
+    const double defaultVolume =
+            PlayerManager::isDeckGroup(group, &pChannelInfo->m_deckNumber) ? 0.0 : 1.0;
     pChannelInfo->m_pVolumeControl->setDefaultValue(defaultVolume);
     pChannelInfo->m_pVolumeControl->set(defaultVolume);
     pChannelInfo->m_pMuteControl = new ControlPushButton(

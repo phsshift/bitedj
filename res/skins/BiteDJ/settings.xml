@@ -1195,31 +1195,108 @@
             <SizePolicy>me,me</SizePolicy>
             <Children>
 
-              <Label>
-                <ObjectName>SettingsHeader</ObjectName>
-                <Text>Outputs</Text>
-                <Size>0me,32f</Size>
-              </Label>
+              <Scrollable>
+                <SizePolicy>e,e</SizePolicy>
+                <WidgetResizable>true</WidgetResizable>
+                <DragScroll>true</DragScroll>
+                <HorizontalScrollBarPolicy>off</HorizontalScrollBarPolicy>
+                <Children>
+                  <WidgetGroup>
+                    <Layout>vertical</Layout>
+                    <SizePolicy>me,min</SizePolicy>
+                    <Children>
+                      <WidgetGroup>
+                        <Layout>horizontal</Layout>
+                        <Size>0me,32f</Size>
+                        <Children>
+                          <Label>
+                            <ObjectName>SettingsHeader</ObjectName>
+                            <Text>Mixing mode</Text>
+                            <Size>0me,0me</Size>
+                          </Label>
+                          <WidgetGroup>
+                            <ObjectName>SettingsSegmented</ObjectName>
+                            <Layout>horizontal</Layout>
+                            <Size>176f,32f</Size>
+                            <Children>
+                              <Template src="skin:templates/setting_segment_button.xml">
+                                <SetVariable name="ObjectName">SettingsSegmentLeft</SetVariable>
+                                <SetVariable name="Text">Internal</SetVariable>
+                                <SetVariable name="ConfigKey">[AudioDevices],mixing_mode</SetVariable>
+                                <SetVariable name="Value">0</SetVariable>
+                              </Template>
+                              <Template src="skin:templates/setting_segment_button.xml">
+                                <SetVariable name="ObjectName">SettingsSegmentRight</SetVariable>
+                                <SetVariable name="Text">External</SetVariable>
+                                <SetVariable name="ConfigKey">[AudioDevices],mixing_mode</SetVariable>
+                                <SetVariable name="Value">1</SetVariable>
+                              </Template>
+                            </Children>
+                          </WidgetGroup>
+                        </Children>
+                      </WidgetGroup>
 
-              <!-- Size to content (me,min), NOT me,me: the panel is AlignTop and
-                   the trailing spacer already expands. If this list also expanded,
-                   a tight vertical budget (480x420 floor) would squeeze it below
-                   its 3x56px content and the non-shrinkable rows would spill out
-                   the bottom, letting the Rescan row overlap the Headphones row. -->
-              <AudioDeviceList>
-                <ObjectName>AudioDeviceList</ObjectName>
-                <SizePolicy>me,min</SizePolicy>
-              </AudioDeviceList>
+                      <WidgetGroup>
+                        <Layout>horizontal</Layout>
+                        <Size>0me,40f</Size>
+                        <Children>
+                          <Label>
+                            <ObjectName>SettingsHeader</ObjectName>
+                            <Text>Decks</Text>
+                            <Size>0me,0me</Size>
+                          </Label>
+                          <WidgetGroup>
+                            <ObjectName>SettingsSegmented</ObjectName>
+                            <Layout>horizontal</Layout>
+                            <Size>176f,40f</Size>
+                            <Children>
+                              <Template src="skin:templates/setting_segment_button.xml">
+                                <SetVariable name="ObjectName">SettingsSegmentLeft</SetVariable>
+                                <SetVariable name="Text">2 Decks</SetVariable>
+                                <SetVariable name="ConfigKey">[AudioDevices],four_decks</SetVariable>
+                                <SetVariable name="Value">0</SetVariable>
+                              </Template>
+                              <Template src="skin:templates/setting_segment_button.xml">
+                                <SetVariable name="ObjectName">SettingsSegmentRight</SetVariable>
+                                <SetVariable name="Text">4 Decks</SetVariable>
+                                <SetVariable name="ConfigKey">[AudioDevices],four_decks</SetVariable>
+                                <SetVariable name="Value">1</SetVariable>
+                              </Template>
+                            </Children>
+                          </WidgetGroup>
+                        </Children>
+                      </WidgetGroup>
+                      <WidgetGroup>
+                        <Layout>vertical</Layout>
+                        <SizePolicy>me,min</SizePolicy>
+                        <Children>
+                          <Template src="skin:templates/extra_slot_setting.xml">
+                            <SetVariable name="Slot">3</SetVariable>
+                          </Template>
+                          <Template src="skin:templates/extra_slot_setting.xml">
+                            <SetVariable name="Slot">4</SetVariable>
+                          </Template>
+                        </Children>
+                        <Connection>
+                          <ConfigKey>[AudioDevices],four_decks</ConfigKey>
+                          <BindProperty>visible</BindProperty>
+                        </Connection>
+                      </WidgetGroup>
+                      <Label>
+                        <ObjectName>SettingsHeader</ObjectName>
+                        <Text>Outputs</Text>
+                        <Size>0me,24f</Size>
+                      </Label>
 
-              <!-- Paired on one line, not stacked. The Audio panel already
-                   sits at its vertical budget: the device list alone wants
-                   3x60px and the sub-page has ~266px between the sub-tab bar
-                   and the version label, so a fourth full-width row pushes the
-                   list into overlapping itself (the same squeeze the
-                   AudioDeviceList SizePolicy comment above warns about). The
-                   screen is 800px wide and this line was using half of it, so
-                   Priority takes the free half and the panel's height is
-                   unchanged. -->
+                      <AudioDeviceList>
+                        <ObjectName>AudioDeviceList</ObjectName>
+                        <SizePolicy>me,min</SizePolicy>
+                      </AudioDeviceList>
+                    </Children>
+                  </WidgetGroup>
+                </Children>
+              </Scrollable>
+
               <WidgetGroup>
                 <ObjectName>AudioActionRow</ObjectName>
                 <Layout>horizontal</Layout>
@@ -1393,11 +1470,6 @@
                   </WidgetGroup>
 
                 </Children>
-              </WidgetGroup>
-
-              <WidgetGroup>
-                <ObjectName>SettingsSpacer</ObjectName>
-                <Size>0me,0me</Size>
               </WidgetGroup>
 
             </Children>

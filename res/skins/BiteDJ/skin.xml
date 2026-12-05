@@ -149,12 +149,16 @@
 								<SingletonContainer trigger="[Tab],library" on_hide_select="0">
 									<ObjectName>Library_Singleton</ObjectName>
 								</SingletonContainer>
-								<SingletonContainer trigger="[Tab],samplers" on_hide_select="0">
-									<ObjectName>Samplers_Singleton</ObjectName>
-								</SingletonContainer>
+								<WidgetGroup trigger="[Tab],extra_decks" on_hide_select="0">
+									<Layout>vertical</Layout>
+									<SizePolicy>e,e</SizePolicy>
+									<Children>
+										<Template src="skin:templates/secondary_play.xml"/>
+									</Children>
+								</WidgetGroup>
 								<!-- Child order is load-bearing: ControllerSettings
 								     navigates to Settings by index (overview=0,
-								     library=1, samplers=2, levels=3, settings=4).
+								     library=1, extra_decks=2, levels=3, settings=4).
 								     Reorder here and that constant must move too. -->
 								<SingletonContainer trigger="[Tab],levels" on_hide_select="0">
 									<ObjectName>Levels_Singleton</ObjectName>

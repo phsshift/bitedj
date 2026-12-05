@@ -8,6 +8,8 @@
 #include <QMultiHash>
 #include <QString>
 
+#include <array>
+
 #include "audio/types.h"
 #include "soundio/soundmanagerutil.h"
 
@@ -45,6 +47,28 @@ class SoundManagerConfig {
         SizeAuto = 5,
         Size2048fpp = 6,
         Size4096fpp = 7,
+    };
+
+    enum class MixingMode {
+        Legacy,
+        Internal,
+        External,
+    };
+
+    enum class SlotMode {
+        Deck,
+        Sampler,
+        Vst,
+    };
+
+    struct DeckLayout {
+        bool fourDecks = false;
+        std::array<SlotMode, 2> extraSlotModes{SlotMode::Deck, SlotMode::Deck};
+
+        bool hasAudioForExtraSlot(int index) const {
+            return fourDecks && extraSlotModes[index] != SlotMode::Vst;
+        }
+        bool operator==(const DeckLayout&) const = default;
     };
 
     static constexpr auto kMaxAudioBufferSizeIndex =
@@ -91,6 +115,19 @@ class SoundManagerConfig {
     QMultiHash<SoundDeviceId, AudioOutput> getOutputs() const;
     QMultiHash<SoundDeviceId, AudioInput> getInputs() const;
     void clearOutputs();
+    MixingMode getMixingMode() const {
+        return m_mixingMode;
+    }
+    void setMixingMode(MixingMode mode) {
+        m_mixingMode = mode;
+    }
+    QMultiHash<SoundDeviceId, AudioOutput> getActiveOutputs() const;
+    DeckLayout getDeckLayout() const {
+        return m_deckLayout;
+    }
+    void setDeckLayout(const DeckLayout& layout) {
+        m_deckLayout = layout;
+    }
     void clearInputs();
     bool hasMicInputs();
     bool hasExternalRecordBroadcast();
@@ -113,6 +150,8 @@ class SoundManagerConfig {
     bool relinkDeviceIds();
 
   private:
+    bool isOutputActive(const AudioOutput& output) const;
+
     QFileInfo m_configFile;
     QString m_api;
     // none of our sample rates are actually decimals, this avoids
@@ -126,6 +165,8 @@ class SoundManagerConfig {
     unsigned int m_audioBufferSizeIndex;
     unsigned int m_syncBuffers;
     bool m_forceNetworkClock;
+    MixingMode m_mixingMode = MixingMode::Legacy;
+    DeckLayout m_deckLayout;
     QMultiHash<SoundDeviceId, AudioOutput> m_outputs;
     QMultiHash<SoundDeviceId, AudioInput> m_inputs;
     int m_iNumMicInputs;

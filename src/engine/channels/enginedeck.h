@@ -71,6 +71,7 @@ class EngineDeck : public EngineChannel, public AudioDestination {
 
   private:
     UserSettingsPointer m_pConfig;
+    EngineMixer* const m_pMixingEngine;
     EngineBuffer* m_pBuffer;
     EnginePregain* m_pPregain;
 

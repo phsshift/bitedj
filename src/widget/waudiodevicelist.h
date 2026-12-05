@@ -11,8 +11,8 @@ class QMouseEvent;
 class QVBoxLayout;
 class SkinContext;
 
-// Bite DJ: renders the three output buses reported by AudioDeviceSettings
-// (Master, Booth, Headphones) as a vertical stack of tappable rows. Each row
+// Bite DJ: renders the current mixing mode's output buses reported by
+// AudioDeviceSettings as a vertical stack of tappable rows. Each row
 // shows the bus's current (device + channel-pair) assignment, or "None"; a tap
 // cycles that bus to the next option. Rebuilds on
 // AudioDeviceSettings::busesChanged; the wrapper widget renders the empty-state

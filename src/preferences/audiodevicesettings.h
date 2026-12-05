@@ -11,7 +11,7 @@
 #include "audio/types.h"
 #include "preferences/usersettings.h"
 #include "soundio/sounddevicestatus.h"
-#include "soundio/soundmanagerutil.h"
+#include "soundio/soundmanagerconfig.h"
 
 class ControlObject;
 class ControlProxy;
@@ -23,11 +23,10 @@ class SoundManager;
 // same transport as Notifications::messagePosted and the ControllerSettings
 // picker).
 //
-// The Audio settings sub-page assigns each output bus (Master, Booth,
-// Headphones) independently to any detected device + stereo channel pair, or
-// leaves it unrouted ("None"), and picks a latency-vs-quality preset that sets
-// the sample rate and audio buffer size together (see LatencyMode). Inputs,
-// per-deck routing, and API selection are still not exposed.
+// The Audio settings sub-page assigns Master, Booth and Headphones in
+// Internal mode, or Deck A and Deck B in External mode. Each row selects a
+// device and stereo channel pair and can be left unrouted. The page also
+// offers a latency-vs-quality preset (see LatencyMode).
 //
 // Output routing lives entirely here: it is the sole owner of the audio
 // output config. Enabling/disabling a MIDI controller (ControllerSettings)
@@ -37,13 +36,16 @@ class SoundManager;
 class AudioDeviceSettings : public QObject {
     Q_OBJECT
   public:
-    // Stable bus order — indexes m_busDeviceIndex / m_busChannelBase and the
-    // busLabels() list the Audio sub-page renders.
+    // The internal and external rows occupy separate contiguous ranges.
     enum Bus {
         BusMaster = 0,
         BusBooth = 1,
         BusHeadphones = 2,
-        BusCount = 3,
+        BusDeckA = 3,
+        BusDeckB = 4,
+        BusDeckC = 5,
+        BusDeckD = 6,
+        BusCount = 7,
     };
 
     // Latency-vs-quality preset. The Audio sub-page exposes exactly these two
@@ -84,18 +86,15 @@ class AudioDeviceSettings : public QObject {
     // Drives the [assigned] Q_PROPERTY so unrouted rows paint dimmed.
     QList<bool> busAssigned() const;
 
-    // Index of the device currently routed to Master (-1 if none). Kept as
-    // the startup "is this rig usable" proxy read by ControllerSettings.
-    int selectedIndex() const {
-        return m_busDeviceIndex[BusMaster];
-    }
+    // Index of the applied Master device or first assigned external deck.
+    int selectedIndex() const;
 
     // Advances the given bus to its next (device, channel-pair) option,
     // wrapping through "None". The change is staged only: labels update
     // immediately and [AudioDevices],dirty flips on, but nothing touches the
     // sound hardware until the user hits Apply ([AudioDevices],apply). Safe
     // to call from the GUI thread; out-of-range is a no-op.
-    void cycleBus(int busIndex);
+    void cycleBus(int rowIndex);
 
     // Re-queries the host for currently-attached devices, re-opens the audio
     // devices against the live config, and re-emits busesChanged so the UI
@@ -117,6 +116,7 @@ class AudioDeviceSettings : public QObject {
     void onSoundManagerDevicesUpdated();
     void onSampleRateChanged(double rate);
     void onLatencyModeChanged(double mode);
+    void onMixingModeChanged(double mode);
     void onRescanRequested(double value);
     void onApplyRequested(double value);
     void onRevertRequested(double value);
@@ -153,8 +153,7 @@ class AudioDeviceSettings : public QObject {
     // without re-entering onLatencyModeChanged (the CO is written with
     // forceSet, which still emits, so the slot guards on an unchanged pair).
     void updateLatencyMode();
-    // Rebuilds SoundManagerConfig from the three m_busDeviceIndex/
-    // m_busChannelBase assignments and applies it (blocking). Reconciles state
+    // Rebuilds SoundManagerConfig from the staged assignments and applies it. Reconciles state
     // from the resulting config afterwards (setConfig only emits devicesSetup
     // on success, so we can't rely on the signal to refresh on failure), and
     // clears the busy state raised by onApplyRequested.
@@ -185,9 +184,12 @@ class AudioDeviceSettings : public QObject {
     QList<Option> buildOptions(int busIndex) const;
     int optionIndexForAssignment(
             int busIndex, int deviceIndex, int channelBase) const;
-    void rebuildBusLabels();
+    QList<int> visibleBuses() const;
+    void onDeckLayoutChanged();
+    void updateBusRows();
     QString formatBusLabel(int busIndex) const;
     static AudioPathType typeForBus(int busIndex);
+    static int busForOutput(const AudioOutput& output);
     static QString nameForBus(int busIndex);
     int findIndexForDeviceId(const SoundDeviceId& id) const;
     // Shared by rescan() and attemptRecovery(): re-enumerate the host's
@@ -224,6 +226,10 @@ class AudioDeviceSettings : public QObject {
     int m_liveBusDeviceIndex[BusCount];
     int m_liveBusChannelBase[BusCount];
     int m_liveSampleRate;
+    bool m_externalMixing = false;
+    bool m_liveExternalMixing = false;
+    SoundManagerConfig::DeckLayout m_deckLayout;
+    SoundManagerConfig::DeckLayout m_liveDeckLayout;
 
     // Staged audio buffer size index (SoundManagerConfig::AudioBufferSizeIndex),
     // moved as a pair with the sample-rate CO by the latency-mode preset and
@@ -244,6 +250,11 @@ class AudioDeviceSettings : public QObject {
     std::unique_ptr<ControlObject> m_pCoSelectedIndex;
     std::unique_ptr<ControlObject> m_pCoSampleRate;
     std::unique_ptr<ControlObject> m_pCoLatencyMode;
+    std::unique_ptr<ControlObject> m_pCoMixingMode;
+    std::unique_ptr<ControlObject> m_pCoFourDecks;
+    std::unique_ptr<ControlObject> m_pCoFourDecksActive;
+    std::array<std::unique_ptr<ControlObject>, 2> m_pCoSlotMode;
+    std::array<std::unique_ptr<ControlObject>, 2> m_pCoActiveSlotMode;
     std::unique_ptr<ControlObject> m_pCoRescan;
     std::unique_ptr<ControlObject> m_pCoConfigured;
     std::unique_ptr<ControlObject> m_pCoApply;

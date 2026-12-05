@@ -1,0 +1,38 @@
+<Template>
+  <WidgetGroup>
+    <Layout>horizontal</Layout>
+    <Size>0me,40f</Size>
+    <Children>
+      <Label>
+        <ObjectName>SettingsHeader</ObjectName>
+        <Text>Slot <Variable name="Slot"/></Text>
+        <Size>0me,0me</Size>
+      </Label>
+      <WidgetGroup>
+        <ObjectName>SettingsSegmented</ObjectName>
+        <Layout>horizontal</Layout>
+        <Size>264f,40f</Size>
+        <Children>
+          <Template src="skin:templates/setting_segment_button.xml">
+            <SetVariable name="ObjectName">SettingsSegmentLeft</SetVariable>
+            <SetVariable name="Text">Deck</SetVariable>
+            <SetVariable name="ConfigKey">[AudioDevices],deck<Variable name="Slot"/>_mode</SetVariable>
+            <SetVariable name="Value">0</SetVariable>
+          </Template>
+          <Template src="skin:templates/setting_segment_button.xml">
+            <SetVariable name="ObjectName">SettingsSegmentMid</SetVariable>
+            <SetVariable name="Text">Sampler</SetVariable>
+            <SetVariable name="ConfigKey">[AudioDevices],deck<Variable name="Slot"/>_mode</SetVariable>
+            <SetVariable name="Value">1</SetVariable>
+          </Template>
+          <Template src="skin:templates/setting_segment_button.xml">
+            <SetVariable name="ObjectName">SettingsSegmentRight</SetVariable>
+            <SetVariable name="Text">VST</SetVariable>
+            <SetVariable name="ConfigKey">[AudioDevices],deck<Variable name="Slot"/>_mode</SetVariable>
+            <SetVariable name="Value">2</SetVariable>
+          </Template>
+        </Children>
+      </WidgetGroup>
+    </Children>
+  </WidgetGroup>
+</Template>

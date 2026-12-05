@@ -83,6 +83,33 @@ AudioDeviceSettings::AudioDeviceSettings(UserSettingsPointer pConfig,
     m_pCoLatencyMode->forceSet(static_cast<double>(modeForConfig(
             static_cast<int>(m_pCoSampleRate->get()), m_bufferSizeIndex)));
 
+    m_pCoMixingMode = std::make_unique<ControlObject>(
+            ConfigKey(kGroup, "mixing_mode"));
+    connect(m_pCoMixingMode.get(),
+            &ControlObject::valueChanged,
+            this,
+            &AudioDeviceSettings::onMixingModeChanged);
+
+    m_pCoFourDecks = std::make_unique<ControlObject>(ConfigKey(kGroup, "four_decks"));
+    m_pCoFourDecksActive = std::make_unique<ControlObject>(
+            ConfigKey(kGroup, "four_decks_active"));
+    m_pCoFourDecksActive->setReadOnly();
+    connect(m_pCoFourDecks.get(),
+            &ControlObject::valueChanged,
+            this,
+            &AudioDeviceSettings::onDeckLayoutChanged);
+    for (int i = 0; i < 2; ++i) {
+        const auto key = QStringLiteral("deck%1_mode").arg(i + 3);
+        m_pCoSlotMode[i] = std::make_unique<ControlObject>(ConfigKey(kGroup, key));
+        m_pCoActiveSlotMode[i] = std::make_unique<ControlObject>(
+                ConfigKey(kGroup, key + QStringLiteral("_active")));
+        m_pCoActiveSlotMode[i]->setReadOnly();
+        connect(m_pCoSlotMode[i].get(),
+                &ControlObject::valueChanged,
+                this,
+                &AudioDeviceSettings::onDeckLayoutChanged);
+    }
+
     m_pCoRescan = std::make_unique<ControlObject>(ConfigKey(kGroup, "rescan"));
     m_pCoApply = std::make_unique<ControlObject>(ConfigKey(kGroup, "apply"));
     m_pCoRevert = std::make_unique<ControlObject>(ConfigKey(kGroup, "revert"));
@@ -172,10 +199,35 @@ AudioPathType AudioDeviceSettings::typeForBus(int busIndex) {
         return AudioPathType::Booth;
     case BusHeadphones:
         return AudioPathType::Headphones;
+    case BusDeckA:
+    case BusDeckB:
+    case BusDeckC:
+    case BusDeckD:
+        return AudioPathType::Deck;
     case BusMaster:
     default:
         return AudioPathType::Main;
     }
+}
+
+// static
+int AudioDeviceSettings::busForOutput(const AudioOutput& output) {
+    switch (output.getType()) {
+    case AudioPathType::Main:
+        return BusMaster;
+    case AudioPathType::Booth:
+        return BusBooth;
+    case AudioPathType::Headphones:
+        return BusHeadphones;
+    case AudioPathType::Deck:
+        if (output.getIndex() <= BusDeckD - BusDeckA) {
+            return BusDeckA + output.getIndex();
+        }
+        break;
+    default:
+        break;
+    }
+    return -1;
 }
 
 // static
@@ -185,17 +237,51 @@ QString AudioDeviceSettings::nameForBus(int busIndex) {
         return tr("Booth");
     case BusHeadphones:
         return tr("Headphones");
+    case BusDeckA:
+        return tr("Deck A");
+    case BusDeckB:
+        return tr("Deck B");
+    case BusDeckC:
+        return tr("Deck C");
+    case BusDeckD:
+        return tr("Deck D");
     case BusMaster:
     default:
         return tr("Master");
     }
 }
 
+QList<int> AudioDeviceSettings::visibleBuses() const {
+    if (!m_externalMixing) {
+        return {BusMaster, BusBooth, BusHeadphones};
+    }
+    QList<int> buses{BusDeckA, BusDeckB};
+    for (int i = 0; i < 2; ++i) {
+        if (m_deckLayout.hasAudioForExtraSlot(i)) {
+            buses.append(BusDeckC + i);
+        }
+    }
+    return buses;
+}
+
+int AudioDeviceSettings::selectedIndex() const {
+    if (!m_liveExternalMixing) {
+        return m_liveBusDeviceIndex[BusMaster];
+    }
+    for (int bus = BusDeckA; bus <= BusDeckD; ++bus) {
+        if ((bus <= BusDeckB || m_liveDeckLayout.hasAudioForExtraSlot(bus - BusDeckC)) &&
+                m_liveBusDeviceIndex[bus] >= 0) {
+            return m_liveBusDeviceIndex[bus];
+        }
+    }
+    return -1;
+}
+
 QList<bool> AudioDeviceSettings::busAssigned() const {
     QList<bool> assigned;
-    assigned.reserve(BusCount);
-    for (int b = 0; b < BusCount; ++b) {
-        assigned.append(m_busDeviceIndex[b] >= 0);
+    const auto buses = visibleBuses();
+    for (const int bus : buses) {
+        assigned.append(m_busDeviceIndex[bus] >= 0);
     }
     return assigned;
 }
@@ -204,6 +290,7 @@ QList<AudioDeviceSettings::Option> AudioDeviceSettings::buildOptions(
         int busIndex) const {
     QList<Option> options;
     options.append(Option{-1, 0}); // None is always first
+    const auto buses = visibleBuses();
     for (int d = 0; d < m_deviceIds.size(); ++d) {
         const int channels = m_deviceOutputChannels.at(d);
         for (int base = 0; base + 2 <= channels; base += 2) {
@@ -211,7 +298,7 @@ QList<AudioDeviceSettings::Option> AudioDeviceSettings::buildOptions(
             // m_busDeviceIndex reflects un-applied cycling too) so the user
             // can't route two buses onto the same physical output.
             bool takenByOtherBus = false;
-            for (int b = 0; b < BusCount; ++b) {
+            for (const int b : buses) {
                 if (b != busIndex && m_busDeviceIndex[b] == d &&
                         m_busChannelBase[b] == base) {
                     takenByOtherBus = true;
@@ -241,10 +328,12 @@ int AudioDeviceSettings::optionIndexForAssignment(
     return 0;
 }
 
-void AudioDeviceSettings::cycleBus(int busIndex) {
-    if (busIndex < 0 || busIndex >= BusCount) {
+void AudioDeviceSettings::cycleBus(int rowIndex) {
+    const auto buses = visibleBuses();
+    if (m_applyPending || rowIndex < 0 || rowIndex >= buses.size()) {
         return;
     }
+    const int busIndex = buses.at(rowIndex);
     const QList<Option> options = buildOptions(busIndex);
     if (options.isEmpty()) {
         return;
@@ -261,9 +350,7 @@ void AudioDeviceSettings::cycleBus(int busIndex) {
     // every device and blocks the GUI thread for several seconds (closeDevices
     // sleeps kSleepSecondsAfterClosingDevice on Linux) — never pay that per
     // tap.
-    rebuildBusLabels();
-    emit busesChanged(m_busLabels, busAssigned());
-    updateDirty();
+    updateBusRows();
 }
 
 void AudioDeviceSettings::onDeckCountChanged(double /*numDecks*/) {
@@ -332,6 +419,27 @@ void AudioDeviceSettings::onApplyRequested(double value) {
         }
         return;
     }
+    if (m_externalMixing && !busAssigned().contains(true)) {
+        if (auto* pNotifications = Notifications::tryInstance()) {
+            pNotifications->publish(tr("Assign an output to at least one deck"),
+                    Notifications::Severity::Warning);
+        }
+        return;
+    }
+
+    const auto buses = visibleBuses();
+    for (const int bus : buses) {
+        const int device = m_busDeviceIndex[bus];
+        if (device >= 0 &&
+                optionIndexForAssignment(bus, device, m_busChannelBase[bus]) == 0) {
+            if (auto* pNotifications = Notifications::tryInstance()) {
+                pNotifications->publish(tr("Choose an available stereo pair for each output"),
+                        Notifications::Severity::Warning);
+            }
+            return;
+        }
+    }
+
     // Raise the busy state (grey rows, suppress input) and the sticky
     // message first, then give the strip a few frames to paint before
     // setConfig() blocks the GUI thread.
@@ -342,6 +450,15 @@ void AudioDeviceSettings::onApplyRequested(double value) {
         pNotifications->setBusy(true);
     }
     QTimer::singleShot(kApplyPaintDelayMs, this, [this]() {
+        if (anyDeckPlaying()) {
+            m_applyPending = false;
+            if (auto* pNotifications = Notifications::tryInstance()) {
+                pNotifications->setBusy(false);
+                pNotifications->publish(tr("Stop playback before applying audio settings"),
+                        Notifications::Severity::Warning);
+            }
+            return;
+        }
         applyBusConfig();
         m_applyPending = false;
     });
@@ -425,8 +542,40 @@ void AudioDeviceSettings::onLatencyModeChanged(double mode) {
     updateDirty();
 }
 
+void AudioDeviceSettings::onMixingModeChanged(double mode) {
+    if (m_applyPending || (mode != 0.0 && mode != 1.0)) {
+        m_pCoMixingMode->forceSet(m_externalMixing ? 1.0 : 0.0);
+        return;
+    }
+    const bool external = mode == 1.0;
+    if (m_externalMixing != external) {
+        m_externalMixing = external;
+        updateBusRows();
+    }
+}
+
+void AudioDeviceSettings::onDeckLayoutChanged() {
+    using SlotMode = SoundManagerConfig::SlotMode;
+    if (!m_applyPending) {
+        m_deckLayout.fourDecks = m_pCoFourDecks->toBool();
+    }
+    m_pCoFourDecks->forceSet(m_deckLayout.fourDecks ? 1.0 : 0.0);
+    for (int i = 0; i < 2; ++i) {
+        const double value = m_pCoSlotMode[i]->get();
+        if (!m_applyPending &&
+                (value == static_cast<int>(SlotMode::Deck) ||
+                        value == static_cast<int>(SlotMode::Sampler) ||
+                        value == static_cast<int>(SlotMode::Vst))) {
+            m_deckLayout.extraSlotModes[i] = static_cast<SlotMode>(value);
+        }
+        m_pCoSlotMode[i]->forceSet(static_cast<int>(m_deckLayout.extraSlotModes[i]));
+    }
+    updateBusRows();
+}
+
 void AudioDeviceSettings::updateDirty() {
-    bool dirty = false;
+    bool dirty = m_externalMixing != m_liveExternalMixing ||
+            m_deckLayout != m_liveDeckLayout;
     for (int b = 0; b < BusCount; ++b) {
         if (m_busDeviceIndex[b] != m_liveBusDeviceIndex[b] ||
                 m_busChannelBase[b] != m_liveBusChannelBase[b]) {
@@ -541,7 +690,7 @@ SoundDeviceStatus AudioDeviceSettings::reopenDevices() {
 
 bool AudioDeviceSettings::configuredOutputDevicesPresent() const {
     const SoundManagerConfig config = m_pSoundManager->getConfig();
-    const auto outputs = config.getOutputs();
+    const auto outputs = config.getActiveOutputs();
     if (outputs.isEmpty()) {
         return false;
     }
@@ -729,25 +878,19 @@ void AudioDeviceSettings::refreshDeviceList() {
         m_busDeviceIndex[b] = -1;
         m_busChannelBase[b] = 0;
     }
-    const auto outputs = m_pSoundManager->getConfig().getOutputs();
-    for (auto it = outputs.constBegin(); it != outputs.constEnd(); ++it) {
-        int bus = -1;
-        switch (it.value().getType()) {
-        case AudioPathType::Main:
-            bus = BusMaster;
-            break;
-        case AudioPathType::Booth:
-            bus = BusBooth;
-            break;
-        case AudioPathType::Headphones:
-            bus = BusHeadphones;
-            break;
-        default:
-            continue;
+    const auto config = m_pSoundManager->getConfig();
+    m_liveExternalMixing =
+            config.getMixingMode() == SoundManagerConfig::MixingMode::External;
+    m_externalMixing = m_liveExternalMixing;
+    m_liveDeckLayout = config.getDeckLayout();
+    m_deckLayout = m_liveDeckLayout;
+    const auto outputs = config.getOutputs();
+    for (auto it = outputs.cbegin(); it != outputs.cend(); ++it) {
+        const int bus = busForOutput(it.value());
+        if (bus >= 0) {
+            m_busDeviceIndex[bus] = findIndexForDeviceId(it.key());
+            m_busChannelBase[bus] = it.value().getChannelGroup().getChannelBase();
         }
-        m_busDeviceIndex[bus] = findIndexForDeviceId(it.key());
-        m_busChannelBase[bus] =
-                it.value().getChannelGroup().getChannelBase();
     }
 
     // Snapshot the live state and reset the staged state to it — any
@@ -768,12 +911,17 @@ void AudioDeviceSettings::refreshDeviceList() {
     updateLatencyMode();
 
     m_pCoCount->forceSet(static_cast<double>(m_deviceIds.size()));
-    m_pCoSelectedIndex->forceSet(
-            static_cast<double>(m_busDeviceIndex[BusMaster]));
-    m_pCoConfigured->forceSet(m_busDeviceIndex[BusMaster] >= 0 ? 1.0 : 0.0);
-    rebuildBusLabels();
-    emit busesChanged(m_busLabels, busAssigned());
-    updateDirty();
+    m_pCoSelectedIndex->forceSet(selectedIndex());
+    m_pCoConfigured->forceSet(selectedIndex() >= 0 ? 1.0 : 0.0);
+    m_pCoMixingMode->forceSet(m_externalMixing ? 1.0 : 0.0);
+    m_pCoFourDecks->forceSet(m_deckLayout.fourDecks ? 1.0 : 0.0);
+    m_pCoFourDecksActive->forceSet(m_deckLayout.fourDecks ? 1.0 : 0.0);
+    for (int i = 0; i < 2; ++i) {
+        const int mode = static_cast<int>(m_deckLayout.extraSlotModes[i]);
+        m_pCoSlotMode[i]->forceSet(mode);
+        m_pCoActiveSlotMode[i]->forceSet(mode);
+    }
+    updateBusRows();
 }
 
 void AudioDeviceSettings::applyBusConfig() {
@@ -784,8 +932,30 @@ void AudioDeviceSettings::applyBusConfig() {
     // and refreshDeviceList would mislabel the rows.
     const SoundManagerConfig previousConfig = m_pSoundManager->getConfig();
     SoundManagerConfig config = previousConfig;
+    using MixingMode = SoundManagerConfig::MixingMode;
+    config.setMixingMode(
+            m_externalMixing ? MixingMode::External : MixingMode::Internal);
+    config.setDeckLayout(m_deckLayout);
+    const auto buses = visibleBuses();
+    const auto replaceBus = [this, &buses](int bus) {
+        const bool visible = buses.contains(bus);
+        return m_busDeviceIndex[bus] != m_liveBusDeviceIndex[bus] ||
+                m_busChannelBase[bus] != m_liveBusChannelBase[bus] ||
+                (visible && m_busDeviceIndex[bus] < 0);
+    };
+
     config.clearOutputs();
+    const auto previousOutputs = previousConfig.getOutputs();
+    for (auto it = previousOutputs.cbegin(); it != previousOutputs.cend(); ++it) {
+        const int bus = busForOutput(it.value());
+        if (bus < 0 || !replaceBus(bus)) {
+            config.addOutput(it.key(), it.value());
+        }
+    }
     for (int b = 0; b < BusCount; ++b) {
+        if (!replaceBus(b)) {
+            continue;
+        }
         const int devIdx = m_busDeviceIndex[b];
         if (devIdx < 0 || devIdx >= m_deviceIds.size()) {
             continue;
@@ -794,7 +964,7 @@ void AudioDeviceSettings::applyBusConfig() {
                 AudioOutput(typeForBus(b),
                         static_cast<unsigned char>(m_busChannelBase[b]),
                         mixxx::audio::ChannelCount::stereo(),
-                        0));
+                        static_cast<unsigned char>(b >= BusDeckA ? b - BusDeckA : 0)));
     }
     auto rate = mixxx::audio::SampleRate(
             static_cast<int>(m_pCoSampleRate->get()));
@@ -824,7 +994,7 @@ void AudioDeviceSettings::applyBusConfig() {
                     Notifications::Severity::Warning);
         }
     } else if (auto* pNotifications = Notifications::tryInstance()) {
-        pNotifications->publish(tr("Audio outputs updated"),
+        pNotifications->publish(tr("Audio settings updated"),
                 Notifications::Severity::Info);
     }
     // setConfig only emits devicesSetup on success, so refresh explicitly to
@@ -832,11 +1002,14 @@ void AudioDeviceSettings::applyBusConfig() {
     refreshDeviceList();
 }
 
-void AudioDeviceSettings::rebuildBusLabels() {
+void AudioDeviceSettings::updateBusRows() {
     m_busLabels.clear();
-    for (int b = 0; b < BusCount; ++b) {
+    const auto buses = visibleBuses();
+    for (const int b : buses) {
         m_busLabels.append(formatBusLabel(b));
     }
+    emit busesChanged(m_busLabels, busAssigned());
+    updateDirty();
 }
 
 QString AudioDeviceSettings::formatBusLabel(int busIndex) const {

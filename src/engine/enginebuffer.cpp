@@ -22,6 +22,7 @@
 #include "engine/readaheadmanager.h"
 #include "engine/sync/enginesync.h"
 #include "engine/sync/synccontrol.h"
+#include "mixer/playermanager.h"
 #include "moc_enginebuffer.cpp"
 #include "preferences/usersettings.h"
 #include "track/track.h"
@@ -68,6 +69,7 @@ EngineBuffer::EngineBuffer(const QString& group,
         EngineMixer* pMixingEngine)
         : m_group(group),
           m_pConfig(pConfig),
+          m_pMixingEngine(pMixingEngine),
           m_pLoopingControl(nullptr),
           m_pSyncControl(nullptr),
           m_pVinylControlControl(nullptr),
@@ -119,6 +121,8 @@ EngineBuffer::EngineBuffer(const QString& group,
     connect(m_pReader, &CachingReader::trackLoadFailed,
             this, &EngineBuffer::slotTrackLoadFailed,
             Qt::DirectConnection);
+
+    PlayerManager::isDeckGroup(m_group, &m_deckNumber);
 
     // Play button
     m_playButton = new ControlPushButton(ConfigKey(m_group, "play"));
@@ -799,7 +803,8 @@ void EngineBuffer::slotControlPlayRequest(double v) {
     m_pRateControl->endScratching();
 
     bool oldPlay = m_playButton->toBool();
-    bool verifiedPlay = updateIndicatorsAndModifyPlay(v > 0.0, oldPlay);
+    const bool requestedPlay = v > 0.0 && m_pMixingEngine->isDeckEnabled(m_deckNumber);
+    bool verifiedPlay = updateIndicatorsAndModifyPlay(requestedPlay, oldPlay);
 
     if (!oldPlay && verifiedPlay) {
         if (m_pQuantize->toBool()

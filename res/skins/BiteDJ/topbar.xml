@@ -10,19 +10,19 @@
         <SizePolicy>me,me</SizePolicy>
         <Children>
           <Template src="skin:tab.xml">
-            <SetVariable name="tab_name">Play</SetVariable>
+            <SetVariable name="tab_name">Play 1–2</SetVariable>
             <SetVariable name="config_key">overview</SetVariable>
           </Template>
           <Template src="skin:tab.xml">
-            <SetVariable name="tab_name">Browse</SetVariable>
+            <SetVariable name="tab_name">Play 3–4</SetVariable>
+            <SetVariable name="config_key">extra_decks</SetVariable>
+          </Template>
+          <Template src="skin:tab.xml">
+            <SetVariable name="tab_name">Browser</SetVariable>
             <SetVariable name="config_key">library</SetVariable>
           </Template>
           <Template src="skin:tab.xml">
-            <SetVariable name="tab_name">Sampler</SetVariable>
-            <SetVariable name="config_key">samplers</SetVariable>
-          </Template>
-          <Template src="skin:tab.xml">
-            <SetVariable name="tab_name">Levels</SetVariable>
+            <SetVariable name="tab_name">Level</SetVariable>
             <SetVariable name="config_key">levels</SetVariable>
           </Template>
           <Template src="skin:tab.xml">

@@ -31,6 +31,32 @@ const QString xmlAttributeDeviceName = "name";
 const QString xmlAttributeAlsaHwDevice = "alsaHwDevice";
 const QString xmlAttributePortAudioIndex = "portAudioIndex";
 
+const QString xmlAttributeMixingMode = "mixingMode";
+const QString xmlAttributeFourDecks = "fourDecks";
+const std::array<QString, 2> xmlExtraSlotAttributes{
+        QStringLiteral("deck3Mode"), QStringLiteral("deck4Mode")};
+
+SoundManagerConfig::SlotMode parseSlotMode(const QString& mode) {
+    if (mode == QStringLiteral("sampler")) {
+        return SoundManagerConfig::SlotMode::Sampler;
+    }
+    if (mode == QStringLiteral("vst")) {
+        return SoundManagerConfig::SlotMode::Vst;
+    }
+    return SoundManagerConfig::SlotMode::Deck;
+}
+
+QString slotModeName(SoundManagerConfig::SlotMode mode) {
+    switch (mode) {
+    case SoundManagerConfig::SlotMode::Sampler:
+        return QStringLiteral("sampler");
+    case SoundManagerConfig::SlotMode::Vst:
+        return QStringLiteral("vst");
+    case SoundManagerConfig::SlotMode::Deck:
+        return QStringLiteral("deck");
+    }
+    return {};
+}
 const QString xmlElementOutput = "output";
 const QString xmlElementInput = "input";
 
@@ -79,6 +105,19 @@ bool SoundManagerConfig::readFromDisk() {
     setDeckCount(rootElement.attribute(xmlAttributeDeckCount,
                                     QString::number(kDefaultDeckCount))
                          .toUInt());
+    const QString mixingMode = rootElement.attribute(xmlAttributeMixingMode);
+    m_mixingMode = MixingMode::Legacy;
+    if (mixingMode == QStringLiteral("internal")) {
+        m_mixingMode = MixingMode::Internal;
+    } else if (mixingMode == QStringLiteral("external")) {
+        m_mixingMode = MixingMode::External;
+    }
+    m_deckLayout.fourDecks =
+            rootElement.attribute(xmlAttributeFourDecks) == QStringLiteral("1");
+    for (int i = 0; i < 2; ++i) {
+        m_deckLayout.extraSlotModes[i] =
+                parseSlotMode(rootElement.attribute(xmlExtraSlotAttributes[i]));
+    }
     clearOutputs();
     clearInputs();
     QDomNodeList devElements(rootElement.elementsByTagName(xmlElementSoundDevice));
@@ -122,9 +161,7 @@ bool SoundManagerConfig::readFromDisk() {
         QDomNodeList outElements(devElement.elementsByTagName(xmlElementOutput));
         QDomNodeList inElements(devElement.elementsByTagName(xmlElementInput));
 
-        if (devicesMatchingByName == 0) {
-            continue;
-        } else if (devicesMatchingByName == 1) {
+        if (devicesMatchingByName == 1) {
             // There is only one device with this name, so it is unambiguous
             // which it is. Neither the alsaHwDevice nor portAudioIndex are
             // very reliable as persistent identifiers across restarts of Mixxx.
@@ -137,7 +174,7 @@ bool SoundManagerConfig::readFromDisk() {
                     deviceIdFromFile.portAudioIndex = hardwareDeviceId.portAudioIndex;
                 }
             }
-        } else {
+        } else if (devicesMatchingByName > 1) {
             // It is not clear which hardwareDeviceId corresponds to the device
             // listed in the configuration file using only the name.
             if (!deviceIdFromFile.alsaHwDevice.isEmpty()) {
@@ -179,7 +216,8 @@ bool SoundManagerConfig::readFromDisk() {
                 continue;
             }
             AudioOutput out(AudioOutput::fromXML(outElement));
-            if (out.getType() == AudioPathType::Invalid) {
+            if (out.getType() == AudioPathType::Invalid ||
+                    (devicesMatchingByName == 0 && m_mixingMode == MixingMode::Legacy)) {
                 continue;
             }
             bool dupe(false);
@@ -196,7 +234,7 @@ bool SoundManagerConfig::readFromDisk() {
 
             addOutput(deviceIdFromFile, out);
         }
-        for (int j = 0; j < inElements.count(); ++j) {
+        for (int j = 0; devicesMatchingByName > 0 && j < inElements.count(); ++j) {
             QDomElement inElement(inElements.at(j).toElement());
             if (inElement.isNull()) {
                 continue;
@@ -231,6 +269,16 @@ bool SoundManagerConfig::writeToDisk() const {
     docElement.setAttribute(xmlAttributeSyncBuffers, m_syncBuffers);
     docElement.setAttribute(xmlAttributeForceNetworkClock, m_forceNetworkClock);
     docElement.setAttribute(xmlAttributeDeckCount, m_deckCount);
+    if (m_mixingMode != MixingMode::Legacy) {
+        docElement.setAttribute(xmlAttributeMixingMode,
+                m_mixingMode == MixingMode::External ? QStringLiteral("external")
+                                                     : QStringLiteral("internal"));
+    }
+    docElement.setAttribute(xmlAttributeFourDecks, m_deckLayout.fourDecks ? 1 : 0);
+    for (int i = 0; i < 2; ++i) {
+        docElement.setAttribute(xmlExtraSlotAttributes[i],
+                slotModeName(m_deckLayout.extraSlotModes[i]));
+    }
     doc.appendChild(docElement);
 
     const QSet<SoundDeviceId> deviceIds = getDevices();
@@ -444,6 +492,35 @@ QMultiHash<SoundDeviceId, AudioOutput> SoundManagerConfig::getOutputs() const {
     return m_outputs;
 }
 
+bool SoundManagerConfig::isOutputActive(const AudioOutput& output) const {
+    const auto type = output.getType();
+    // Older configurations may combine deck and main outputs.
+    switch (m_mixingMode) {
+    case MixingMode::External:
+        if (type == AudioPathType::Deck && (output.getIndex() == 2 || output.getIndex() == 3)) {
+            return m_deckLayout.hasAudioForExtraSlot(output.getIndex() - 2);
+        }
+        return type == AudioPathType::Deck || type == AudioPathType::RecordBroadcast;
+    case MixingMode::Internal:
+        return type != AudioPathType::Deck && type != AudioPathType::Bus;
+    case MixingMode::Legacy:
+        return true;
+    }
+    return false;
+}
+
+QMultiHash<SoundDeviceId, AudioOutput> SoundManagerConfig::getActiveOutputs() const {
+    auto outputs = m_outputs;
+    for (auto it = outputs.begin(); it != outputs.end();) {
+        if (isOutputActive(it.value())) {
+            ++it;
+        } else {
+            it = outputs.erase(it);
+        }
+    }
+    return outputs;
+}
+
 QMultiHash<SoundDeviceId, AudioInput> SoundManagerConfig::getInputs() const {
     return m_inputs;
 }
@@ -592,6 +669,9 @@ void SoundManagerConfig::loadDefaults(SoundManager* soundManager, unsigned int f
 
     mixxx::audio::SampleRate defaultSampleRate = kFallbackSampleRate;
     if (flags & SoundManagerConfig::DEVICES) {
+        if (m_mixingMode == MixingMode::External) {
+            m_mixingMode = MixingMode::Internal;
+        }
         clearOutputs();
         clearInputs();
         const QList<SoundDevicePointer> outputDevices =
