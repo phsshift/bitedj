@@ -58,6 +58,11 @@ class MidiController : public Controller {
   signals:
     void messageReceived(unsigned char status, unsigned char control, unsigned char value);
 
+  public slots:
+    void setMixerLearning(bool learning) {
+        m_mixerLearning = learning;
+    }
+
   protected:
     virtual void sendShortMsg(unsigned char status,
             unsigned char byte1,
@@ -115,6 +120,7 @@ class MidiController : public Controller {
     std::unique_ptr<LegacyMidiControllerMapping> m_pMapping;
     SoftTakeoverCtrl m_st;
     QList<QPair<MidiInputMapping, unsigned char>> m_fourteen_bit_queued_mappings;
+    bool m_mixerLearning{false};
 
     // So it can access sendShortMsg()
     friend class MidiOutputHandler;

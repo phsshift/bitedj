@@ -2,19 +2,26 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QInputDialog>
 #include <QLatin1String>
 #include <QRegularExpression>
 #include <QSet>
 #include <QtGlobal>
+#include <utility>
 
 #include "control/controlobject.h"
 #include "control/controlproxy.h"
 #include "controllers/controller.h"
+#include "controllers/controllerlearningeventfilter.h"
 #include "controllers/controllermanager.h"
 #include "controllers/controllermappinginfoenumerator.h"
+#include "controllers/controlpickermenu.h"
 #include "controllers/defs_controllers.h"
 #include "controllers/legacycontrollermapping.h"
 #include "controllers/legacycontrollermappingfilehandler.h"
+#include "controllers/midi/legacymidicontrollermapping.h"
+#include "controllers/midi/midicontroller.h"
+#include "controllers/midi/midiutils.h"
 #include "moc_controllersettings.cpp"
 #include "notifications/notifications.h"
 #include "preferences/audiodevicesettings.h"
@@ -50,6 +57,8 @@ constexpr int kInitialNavWatchdogMs = 1500;
 // Reordering either stack means moving these with it.
 constexpr int kSettingsTabIndex = 4;
 constexpr int kDevicesSubtabIndex = 1;
+constexpr int kPlayTabIndex = 0;
+constexpr int kMixerLearnTimeoutMs = 30000;
 
 // PortMIDI on ALSA reports devices with a colon-prefixed port name and a
 // trailing port-number suffix, e.g. "DDJ-FLX4:DDJ-FLX4 MIDI 1". Strip both
@@ -168,6 +177,26 @@ ControllerSettings::ControllerSettings(UserSettingsPointer pConfig,
             /* bIgnoreNops */ true,
             /* bTrack */ false,
             /* bPersist */ true);
+    m_learnTimeout.setSingleShot(true);
+    m_learnTimeout.setInterval(kMixerLearnTimeoutMs);
+    connect(&m_learnTimeout, &QTimer::timeout, this, [this] {
+        stopMixerLearn();
+        if (auto* pNotifications = Notifications::tryInstance()) {
+            pNotifications->publish(tr("MIDI Learn timed out"), Notifications::Severity::Info);
+        }
+    });
+    connect(m_pCoTabCurrent.get(), &ControlObject::valueChanged, this, [this](double page) {
+        if (m_learnTimeout.isActive() && page != kPlayTabIndex) {
+            stopMixerLearn();
+        }
+    });
+    if (auto* pNotifications = Notifications::tryInstance()) {
+        connect(pNotifications, &Notifications::cleared, this, [this] {
+            if (m_learnTimeout.isActive()) {
+                stopMixerLearn();
+            }
+        });
+    }
 
     // Synchronous startup nav decision. The audio-output device is the
     // reliable sync proxy for "is this rig usable" — AudioDeviceSettings
@@ -188,10 +217,16 @@ ControllerSettings::ControllerSettings(UserSettingsPointer pConfig,
 }
 
 ControllerSettings::~ControllerSettings() {
+    if (m_learnTimeout.isActive()) {
+        stopMixerLearn();
+    }
     s_pInstance.storeRelease(nullptr);
 }
 
 void ControllerSettings::onDevicesChanged() {
+    if (m_learnTimeout.isActive()) {
+        stopMixerLearn();
+    }
     refreshRows();
     if (!m_initialNavDone) {
         m_initialNavDone = true;
@@ -213,6 +248,221 @@ void ControllerSettings::onDevicesChanged() {
             pNotifications->publish(tr("Devices refreshed"),
                     Notifications::Severity::Info);
         }
+    }
+}
+
+void ControllerSettings::startMixerLearn(QWidget* pDialogParent) {
+    auto* pNotifications = Notifications::tryInstance();
+    if (!pNotifications || pNotifications->isBusy() || m_learnTimeout.isActive() ||
+            m_pendingMappingIndex != m_currentMappingIndex) {
+        return;
+    }
+
+    QList<QPointer<MidiController>> devices;
+    QStringList names;
+    int preferredIndex = -1;
+    for (auto* pController : std::as_const(m_controllers)) {
+        auto* pMidi = qobject_cast<MidiController*>(pController);
+        if (!pMidi || !pMidi->isInputDevice() ||
+                pMidi->getName().startsWith(
+                        QStringLiteral("Midi Through Port-"), Qt::CaseInsensitive)) {
+            continue;
+        }
+        if (preferredIndex < 0 && pMidi->isOpen()) {
+            preferredIndex = devices.size();
+        }
+        devices.append(pMidi);
+        names.append(pMidi->getName());
+    }
+    if (devices.isEmpty()) {
+        pNotifications->publish(tr("Connect a MIDI controller and tap Rescan."),
+                Notifications::Severity::Warning);
+        return;
+    }
+
+    int selected = 0;
+    if (devices.size() > 1) {
+        bool confirmed = false;
+        const QString name = QInputDialog::getItem(pDialogParent,
+                tr("MIDI Learn"),
+                tr("Controller"),
+                names,
+                preferredIndex < 0 ? 0 : preferredIndex,
+                false,
+                &confirmed);
+        if (!confirmed) {
+            return;
+        }
+        selected = names.indexOf(name);
+    }
+    m_learnController = devices.value(selected);
+    if (!m_learnController) {
+        pNotifications->publish(tr("MIDI controller disconnected."), Notifications::Severity::Warning);
+        return;
+    }
+
+    m_originalLearnMapping = m_learnController->getMapping();
+    m_openedForLearn = !m_learnController->isOpen();
+    m_learnTimeout.start();
+    if (m_openedForLearn) {
+        const auto mapping = m_originalLearnMapping
+                ? m_originalLearnMapping
+                : std::make_shared<LegacyMidiControllerMapping>();
+        const auto controller = m_learnController;
+        auto* pManager = m_pControllerManager.get();
+        QMetaObject::invokeMethod(pManager, [pManager, controller, mapping] {
+            if (controller) {
+                pManager->slotApplyMapping(controller.data(), mapping, true);
+            }
+        }, Qt::BlockingQueuedConnection);
+    }
+    if (!m_learnController || !m_learnController->isOpen()) {
+        stopMixerLearn();
+        pNotifications->publish(tr("Could not open the MIDI controller. Check the connection and rescan."),
+                Notifications::Severity::Warning);
+        return;
+    }
+
+    m_learnControlPicker = std::make_unique<ControlPickerMenu>(nullptr);
+    m_pControllerManager->getControllerLearningEventFilter()->setMixerControlPicker(
+            [this](const ConfigKey& control) { return pickMixerControl(control); });
+    m_pCoTabCurrent->set(kPlayTabIndex);
+    showMixerLearnPrompt(tr("Tap a mixer control to map."));
+}
+
+bool ControllerSettings::pickMixerControl(const ConfigKey& control) {
+    if (!m_learnController || !m_learnControlPicker->controlExists(control)) {
+        return false;
+    }
+    m_learnTarget = control;
+    if (!m_learnInputConnection) {
+        m_learnInputConnection = connect(m_learnController.data(),
+                &MidiController::messageReceived,
+                this,
+                &ControllerSettings::learnMixerInput);
+        const auto controller = m_learnController;
+        QMetaObject::invokeMethod(m_pControllerManager.get(), [controller] {
+            if (controller) {
+                controller->setMixerLearning(true);
+            }
+        }, Qt::BlockingQueuedConnection);
+    }
+    m_learnTimeout.start();
+    showMixerLearnPrompt(tr("Waiting for MIDI for %1. Move a knob or press a button.")
+                                 .arg(m_learnControlPicker->controlTitleForConfigKey(control)));
+    return true;
+}
+
+void ControllerSettings::learnMixerInput(
+        unsigned char status, unsigned char control, unsigned char value) {
+    if (!m_learnController || !m_learnTarget.isValid()) {
+        return;
+    }
+    const auto opcode = MidiUtils::opCodeFromStatus(status);
+    const bool notePressed = opcode == MidiOpCode::NoteOn && value != 0;
+    if (!notePressed && opcode != MidiOpCode::PitchBendChange &&
+            (opcode != MidiOpCode::ControlChange || control >= 120)) {
+        return;
+    }
+
+    const auto pCurrentMapping =
+            std::dynamic_pointer_cast<LegacyMidiControllerMapping>(m_originalLearnMapping);
+    auto pMapping = pCurrentMapping
+            ? std::make_shared<LegacyMidiControllerMapping>(*pCurrentMapping)
+            : std::make_shared<LegacyMidiControllerMapping>();
+    const auto bind = [&](MidiKey key) {
+        pMapping->removeInputMapping(key.key);
+        pMapping->addInputMapping(key.key, MidiInputMapping(key, MidiOptions(), m_learnTarget));
+    };
+    bind(MidiKey(status, control));
+    if (notePressed) {
+        // A pad may send a dedicated Note Off or a zero-velocity Note On.
+        bind(MidiKey(MidiUtils::statusFromOpCodeAndChannel(
+                             MidiOpCode::NoteOff, MidiUtils::channelFromStatus(status)),
+                control));
+    }
+
+    const QDir userDir(userMappingsPath(m_pConfig));
+    QString path = pMapping->filePath();
+    if (path.isEmpty() || QFileInfo(path).absolutePath() != userDir.absolutePath()) {
+        const QString name = tr("%1 Learned").arg(m_learnController->getName());
+        pMapping->setName(name);
+        QString fileBase = name;
+        fileBase.replace(QRegularExpression(QStringLiteral(R"([\\/:*?"<>|])")), QStringLiteral("_"));
+        path = userDir.filePath(fileBase + QStringLiteral(MIDI_MAPPING_EXTENSION));
+        for (int suffix = 2; QFileInfo::exists(path); ++suffix) {
+            path = userDir.filePath(QStringLiteral("%1 %2").arg(fileBase).arg(suffix) +
+                    QStringLiteral(MIDI_MAPPING_EXTENSION));
+        }
+    }
+
+    auto* pNotifications = Notifications::tryInstance();
+    if (!pMapping->saveMapping(path)) {
+        stopMixerLearn();
+        pNotifications->publish(tr("Could not save the MIDI mapping."), Notifications::Severity::Error);
+        return;
+    }
+    pMapping->setFilePath(path);
+    pMapping->setDirty(false);
+    if (auto pEnumerator = m_pControllerManager->getMainThreadUserMappingEnumerator()) {
+        pEnumerator->loadSupportedMappings();
+    }
+
+    const auto controller = m_learnController;
+    const QString title = m_learnControlPicker->controlTitleForConfigKey(m_learnTarget);
+    stopMixerLearn(std::move(pMapping));
+    if (controller && controller->isOpen()) {
+        pNotifications->publish(tr("MIDI mapping saved for %1.").arg(title), Notifications::Severity::Info);
+    } else {
+        pNotifications->publish(tr("MIDI mapping saved. Reconnect the controller to use it."),
+                Notifications::Severity::Warning);
+    }
+}
+
+void ControllerSettings::showMixerLearnPrompt(const QString& message) {
+    if (auto* pNotifications = Notifications::tryInstance()) {
+        pNotifications->publishWithAction(message, Notifications::Severity::Info, tr("Cancel"),
+                [this] {
+                    if (m_learnTimeout.isActive()) {
+                        stopMixerLearn();
+                    }
+                },
+                /*sticky*/ true);
+    }
+}
+
+void ControllerSettings::stopMixerLearn(
+        std::shared_ptr<LegacyMidiControllerMapping> pLearnedMapping) {
+    m_learnTimeout.stop();
+    m_pControllerManager->getControllerLearningEventFilter()->setMixerControlPicker({});
+    disconnect(m_learnInputConnection);
+    m_learnInputConnection = {};
+    m_learnTarget = ConfigKey();
+    m_learnControlPicker.reset();
+
+    if (m_learnController) {
+        const auto controller = m_learnController;
+        const bool applyMapping = pLearnedMapping || m_openedForLearn;
+        const bool enable = static_cast<bool>(pLearnedMapping);
+        const auto mapping = pLearnedMapping ? pLearnedMapping : m_originalLearnMapping;
+        auto* pManager = m_pControllerManager.get();
+        QMetaObject::invokeMethod(
+                pManager,
+                [pManager, controller, applyMapping, enable, mapping] {
+                    if (controller) {
+                        controller->setMixerLearning(false);
+                        if (applyMapping) {
+                            pManager->slotApplyMapping(controller.data(), mapping, enable);
+                        }
+                    }
+                },
+                Qt::BlockingQueuedConnection);
+    }
+    m_learnController.clear();
+    m_originalLearnMapping.reset();
+    m_openedForLearn = false;
+    if (auto* pNotifications = Notifications::tryInstance()) {
+        pNotifications->clear();
     }
 }
 

@@ -1,5 +1,7 @@
 #include "controllers/legacycontrollermappingfilehandler.h"
 
+#include <QSaveFile>
+
 #include "controllers/defs_controllers.h"
 #include "controllers/midi/legacymidicontrollermappingfilehandler.h"
 #include "util/xml.h"
@@ -254,21 +256,16 @@ bool LegacyControllerMappingFileHandler::writeDocument(
         return false;
     }
 
-    // FIXME(XXX): This is not the right way to replace a file (O_TRUNCATE). The
-    // right thing to do is to create a temporary file, write the output to
-    // it. Delete the existing file, and then move the temporary file to the
-    // existing file's name.
-    QFile output(fileName);
-    if (!output.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+    QSaveFile output(fileName);
+    if (!output.open(QIODevice::WriteOnly)) {
         return false;
     }
 
     // Save the DOM to the XML file
     QTextStream outputstream(&output);
     root.save(outputstream, 4);
-    output.close();
-
-    return true;
+    outputstream.flush();
+    return outputstream.status() == QTextStream::Ok && output.commit();
 }
 
 void addTextTag(QDomDocument& doc,

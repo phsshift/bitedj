@@ -596,7 +596,7 @@
                        row toggles await commit ([Controllers],dirty), Rescan
                        swaps for Apply/Cancel. -->
                   <WidgetStack currentpage="[Controllers],dirty">
-                    <Size>260f,56f</Size>
+                    <Size>360f,56f</Size>
                     <Children>
 
                       <WidgetGroup>
@@ -626,6 +626,19 @@
                             </State>
                             <Connection>
                               <ConfigKey>[Controllers],open_editor</ConfigKey>
+                              <EmitOnDownPress>true</EmitOnDownPress>
+                            </Connection>
+                          </PushButton>
+                          <PushButton>
+                            <ObjectName>SettingsPrimaryButton</ObjectName>
+                            <Size>0me,56f</Size>
+                            <NumberStates>1</NumberStates>
+                            <State>
+                              <Number>0</Number>
+                              <Text>Learn</Text>
+                            </State>
+                            <Connection>
+                              <ConfigKey>[Controllers],learn</ConfigKey>
                               <EmitOnDownPress>true</EmitOnDownPress>
                             </Connection>
                           </PushButton>

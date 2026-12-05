@@ -164,6 +164,7 @@ class MixxxMainWindow : public QMainWindow {
 
     DlgPreferences* m_pPrefDlg;
     std::unique_ptr<ControlObject> m_pOpenMidiEditor;
+    std::unique_ptr<ControlObject> m_pStartMidiLearn;
     parented_ptr<DlgKeywheel> m_pKeywheel;
 
 #ifdef __ENGINEPRIME__

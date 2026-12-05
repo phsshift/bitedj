@@ -65,8 +65,13 @@ void Notifications::publish(const QString& message, Severity severity) {
 void Notifications::publishWithAction(const QString& message,
         Severity severity,
         const QString& actionLabel,
-        std::function<void()> action) {
-    publish(message, severity);
+        std::function<void()> action,
+        bool sticky) {
+    if (sticky) {
+        publishSticky(message, severity);
+    } else {
+        publish(message, severity);
+    }
     m_action = std::move(action);
     emit actionPosted(actionLabel);
 }

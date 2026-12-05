@@ -3,6 +3,7 @@
 #include <QAtomicPointer>
 #include <QList>
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QStringList>
 #include <QTimer>
@@ -14,8 +15,12 @@
 
 class Controller;
 class ControllerManager;
+class ControlPickerMenu;
 class ControlObject;
 class LegacyControllerMapping;
+class LegacyMidiControllerMapping;
+class MidiController;
+class QWidget;
 
 // Bite DJ: in-skin replacement for the per-device mapping picker in
 // DlgPrefController. Owns the [Controllers],* COs that the MIDI settings
@@ -68,6 +73,7 @@ class ControllerSettings : public QObject {
     // Headphones assignment. Idempotent on out-of-range; safe to call from
     // the GUI thread.
     void toggleRow(int index);
+    void startMixerLearn(QWidget* pDialogParent);
 
   signals:
     // Per-controller pre-rendered labels of the form
@@ -98,6 +104,11 @@ class ControllerSettings : public QObject {
     void onInitialNavWatchdog();
 
   private:
+    bool pickMixerControl(const ConfigKey& control);
+    void learnMixerInput(unsigned char status, unsigned char control, unsigned char value);
+    void showMixerLearnPrompt(const QString& message);
+    void stopMixerLearn(std::shared_ptr<LegacyMidiControllerMapping> pLearnedMapping = nullptr);
+
     void refreshRows(bool activateHiddenMappings = true);
     // Recomputes [Controllers],dirty: 1 while any row's staged mapping index
     // differs from its applied one. The skin keys the Apply/Cancel vs Rescan
@@ -162,6 +173,13 @@ class ControllerSettings : public QObject {
     std::shared_ptr<ControllerManager> m_pControllerManager;
 
     QList<Controller*> m_controllers;
+    QPointer<MidiController> m_learnController;
+    std::shared_ptr<LegacyControllerMapping> m_originalLearnMapping;
+    std::unique_ptr<ControlPickerMenu> m_learnControlPicker;
+    QMetaObject::Connection m_learnInputConnection;
+    ConfigKey m_learnTarget;
+    QTimer m_learnTimeout;
+    bool m_openedForLearn{false};
     QList<QList<MappingInfo>> m_perControllerMappings;
     QList<int> m_currentMappingIndex; // -1 = Disabled
     // Staged per-row mapping index, edited by toggleRow and committed by

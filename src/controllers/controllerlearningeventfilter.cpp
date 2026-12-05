@@ -23,6 +23,37 @@ bool ControllerLearningEventFilter::eventFilter(QObject* pObject, QEvent* pEvent
     // qDebug() << "ControllerLearningEventFilter::eventFilter" << pObject << pEvent;
 
     WWidget* pWidget = qobject_cast<WWidget*>(pObject);
+    const auto type = pEvent->type();
+    if (pWidget && m_mixerGestureWidget.data() == pWidget) {
+        switch (type) {
+        case QEvent::TouchCancel:
+        case QEvent::TouchEnd:
+        case QEvent::MouseButtonRelease:
+            m_mixerGestureWidget.clear();
+            [[fallthrough]];
+        case QEvent::TouchUpdate:
+        case QEvent::MouseMove:
+            pEvent->accept();
+            return true;
+        default:
+            break;
+        }
+    }
+
+    // WWidget translates touch events internally, so its synthesized mouse
+    // events do not pass through the installed event filters.
+    if (pWidget && m_mixerControlPicker &&
+            (type == QEvent::TouchBegin ||
+                    (type == QEvent::MouseButtonPress &&
+                            static_cast<QMouseEvent*>(pEvent)->button() == Qt::LeftButton))) {
+        const auto info = m_widgetControlInfo.value(pWidget);
+        const auto* pControl = info.leftClickControl ? info.leftClickControl : info.clickControl;
+        if (pControl && m_mixerControlPicker(pControl->getKey())) {
+            m_mixerGestureWidget = pWidget;
+            pEvent->accept();
+            return true;
+        }
+    }
     if (!pWidget || !m_bListening) {
         return false;
     }
@@ -92,6 +123,11 @@ void ControllerLearningEventFilter::addWidgetClickInfo(QWidget* pWidget,
         Qt::MouseButton buttonState,
         ControlObject* pControl,
         ControlParameterWidgetConnection::EmitOption emitOption) {
+    if (!m_widgetControlInfo.contains(pWidget)) {
+        connect(pWidget, &QObject::destroyed, this, [this, pWidget] {
+            m_widgetControlInfo.remove(pWidget);
+        });
+    }
     ControlInfo& info = m_widgetControlInfo[pWidget];
 
     if (buttonState == Qt::LeftButton) {
@@ -104,6 +140,11 @@ void ControllerLearningEventFilter::addWidgetClickInfo(QWidget* pWidget,
         info.clickControl = pControl;
         info.emitOption = emitOption;
     }
+}
+
+void ControllerLearningEventFilter::setMixerControlPicker(
+        std::function<bool(const ConfigKey&)> picker) {
+    m_mixerControlPicker = std::move(picker);
 }
 
 void ControllerLearningEventFilter::startListening() {

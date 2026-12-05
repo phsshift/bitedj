@@ -1,6 +1,8 @@
 #pragma once
 
 #include <QObject>
+#include <QPointer>
+#include <functional>
 
 #include "control/controlobject.h"
 #include "widget/controlwidgetconnection.h"
@@ -36,6 +38,7 @@ class ControllerLearningEventFilter : public QObject {
     void addWidgetClickInfo(QWidget* pWidget, Qt::MouseButton buttonState,
                             ControlObject* pControl,
                             ControlParameterWidgetConnection::EmitOption emitOption);
+    void setMixerControlPicker(std::function<bool(const ConfigKey&)> picker);
 
   public slots:
     void startListening();
@@ -46,5 +49,7 @@ class ControllerLearningEventFilter : public QObject {
 
   private:
     QHash<QWidget*, ControlInfo> m_widgetControlInfo;
+    std::function<bool(const ConfigKey&)> m_mixerControlPicker;
+    QPointer<QWidget> m_mixerGestureWidget;
     bool m_bListening;
 };

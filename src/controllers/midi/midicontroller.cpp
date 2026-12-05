@@ -284,6 +284,10 @@ void MidiController::receivedShortMessage(unsigned char status,
 
     MidiKey mappingKey(status, control);
     triggerActivity();
+    if (m_mixerLearning) {
+        emit messageReceived(status, control, value);
+        return;
+    }
     if (isLearning()) {
         emit messageReceived(status, control, value);
 

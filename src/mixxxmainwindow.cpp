@@ -50,6 +50,7 @@
 #include "mixer/playerinfo.h"
 #include "mixer/playermanager.h"
 #include "notifications/notifications.h"
+#include "preferences/controllersettings.h"
 #include "recording/recordingmanager.h"
 #include "skin/characterpriority.h"
 #include "skin/highcontrast.h"
@@ -404,6 +405,18 @@ void MixxxMainWindow::initialize() {
             slotOptionsPreferences();
         }
     });
+    m_pStartMidiLearn = std::make_unique<ControlObject>(
+            ConfigKey(QStringLiteral("[Controllers]"), QStringLiteral("learn")));
+    connect(m_pStartMidiLearn.get(), &ControlObject::valueChanged, this, [this](double value) {
+        if (value > 0) {
+            m_pStartMidiLearn->forceSet(0.0);
+            QTimer::singleShot(0, this, [this] {
+                if (auto* pSettings = ControllerSettings::tryInstance()) {
+                    pSettings->startMixerLearn(m_pPrefDlg);
+                }
+            });
+        }
+    });
     connect(m_pPrefDlg,
             &DlgPreferences::tooltipModeChanged,
             this,
@@ -670,6 +683,7 @@ MixxxMainWindow::~MixxxMainWindow() {
 
     qDebug() << t.elapsed(false).debugMillisWithUnit() << "deleting DlgPreferences";
     m_pOpenMidiEditor.reset();
+    m_pStartMidiLearn.reset();
     delete m_pPrefDlg;
 
     m_pCoreServices->getControlIndicatorTimer()->setLegacyVsyncEnabled(false);

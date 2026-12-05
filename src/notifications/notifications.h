@@ -45,12 +45,13 @@ class Notifications : public QObject {
     // publishWithAction() is publish() plus a tappable action on the strip
     // labelled `actionLabel`: tapping it runs `action` and clears, tapping
     // anywhere else on the strip dismisses without running it, and so does
-    // the 5-second auto-clear. Any later publish or clear() drops the action
-    // unrun, so the strip never offers an action it is no longer showing.
+    // the 5-second auto-clear (unless sticky). A later publish or clear()
+    // drops the action unrun.
     void publishWithAction(const QString& message,
             Severity severity,
             const QString& actionLabel,
-            std::function<void()> action);
+            std::function<void()> action,
+            bool sticky = false);
     // Runs the pending action, if any, then clears. Called by the strip.
     void triggerAction();
     void clear();
